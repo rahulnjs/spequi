@@ -36,7 +36,7 @@ Open the same project in **your existing coding agent** and invoke the Spequi sk
 
 Reload your agent if newly generated commands or skills do not appear.
 
-The skill starts the local server with `--open`, which opens your browser on a startup page until the agent is ready, and consumes queued requests. The URL is also shared, normally **http://127.0.0.1:4310**. Keep the agent session running while using the workspace.
+The skill starts the local server with `--open`, which opens your browser on a startup page, and consumes queued requests. The page checks off the server, project, specs and agent steps, then opens the workspace. If the agent takes a while, choose **Continue without agent**. The URL is also shared, normally **http://127.0.0.1:4310**. Running `node .spequi/server.mjs --open` again reopens a server that is already running. Keep the agent session running while using the workspace.
 
 Without an attached agent, planning and implementation
 requests wait in the queue and everything else keeps working. Closing the agent pauses consumption and leaves requests saved.
@@ -53,7 +53,7 @@ Each job runs the matching installed OpenSpec workflow in the same agent session
 Exploration and verification use their corresponding workflows when available, with read-only fallbacks. Impact reports run directly.
 Missing required workflows fail the job with an explanation; they are never installed automatically.
 
-To upgrade an initialized project, refresh its managed launchers and skill, then invoke the skill again:
+To upgrade an initialized project, refresh its managed launchers, skill and hooks, restart the server and your agent, then invoke the skill again:
 
 ```bash
 npx spequi@latest init
@@ -102,12 +102,17 @@ your-project/
 │   ├── previews/         # Isolated baseline and proposed files
 │   └── backups/          # Recoverable applied-file backups
 ├── .agents/skills/spequi/SKILL.md
-├── .claude/commands/spequi.md
+├── .claude/
+│   ├── commands/spequi.md
+│   └── settings.local.json   # Spequi permission hook added
+├── .codex/hooks.json         # Spequi permission hook added
 └── .gigacode/
+    ├── settings.json         # Spequi permission hook added
     ├── skills/spequi/SKILL.md
     └── commands/spequi.md
 ```
 
+- Hooks are added beside your existing settings; other entries are kept. A settings file that is not valid JSON is left unchanged and reported as skipped. See [Permission prompts](security.md#permission-prompts).
 - Feedback storage is created when needed.
 - `/.spequi/`, `/.agents/`, `/.claude/`, `/.gigacode/` and `/.codex/` are appended to `.gitignore`. Existing rules are preserved; already-tracked files stay tracked.
 - `skill install --global` writes registrations under your home directory instead.

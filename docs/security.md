@@ -9,6 +9,16 @@
 - Your attached agent keeps its own provider and permission settings.
 - All styles, scripts (including HTMX) and fonts are served locally. DM Sans and IBM Plex Mono are bundled with their licenses, so the UI needs no CDN or internet. Installing and recovering packages through npm still needs registry access unless packages are already available locally.
 
+## Permission prompts
+
+`init` adds a `PermissionRequest` hook that runs `node <project>/.spequi/cli.mjs hook` to `.claude/settings.local.json`, `.gigacode/settings.json` and `.codex/hooks.json`.
+
+- Only the attached session is routed, and only while a workspace tab is open. Otherwise, or after 290 seconds, the CLI prompts as usual.
+- The card shows the whole tool input. **Always allow** matches the same command, the same file, or otherwise identical input, and is stored in `~/.spequi/permissions/`. There is no rule list in the UI; delete the project’s file there to reset.
+- **Auto-allow for next 5 minutes** requires confirmation and then approves every routed request, including destructive commands. Nothing on screen shows that it is active. It ends after five minutes, when every tab has been closed for five seconds, or when the server stops.
+- **This is not a security boundary.** Any process on your machine that can reach the local server, including an agent already allowed to run commands such as `curl`, could read pending requests or obtain the page token and approve them. If that matters, do not allow such commands, or remove the hooks and approve in the CLI.
+- To disable, remove the Spequi entry from those settings files; running `init` or `update` adds it again.
+
 ## Analytics
 
 On the first web visit for each project, including an existing installation, Spequi asks for usage-sharing consent. No usage or failure events are transmitted before a saved choice. Choose **Do not share**, **Share usage without names**, or **Share usage with names**. Change the preference at any time under **Settings > Usage sharing**. Dismissing the prompt without choosing keeps sharing off.

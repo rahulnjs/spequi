@@ -14,7 +14,16 @@ const deliveries = new Map();
 export async function analyticsConsent(root) {
   const config = await readJSON(runtime(root, 'config.json'));
   const settings = config?.analytics;
-  return { choice: typeof settings?.enabled !== 'boolean' ? null : !settings.enabled ? 'off' : settings.shareIdentity === true ? 'identity' : 'anonymous' };
+  return {
+    choice:
+      typeof settings?.enabled !== 'boolean'
+        ? null
+        : !settings.enabled
+          ? 'off'
+          : settings.shareIdentity === true
+            ? 'identity'
+            : 'anonymous',
+  };
 }
 
 export async function saveAnalyticsConsent(root, choice) {
@@ -22,7 +31,12 @@ export async function saveAnalyticsConsent(root, choice) {
   await withLock(runtime(root, 'config.lock'), async () => {
     const config = await readJSON(runtime(root, 'config.json'));
     if (!config) throw new Error('Initialize this project before saving preferences');
-    config.analytics = { ...config.analytics, enabled: choice !== 'off', shareIdentity: choice === 'identity', consentAt: new Date().toISOString() };
+    config.analytics = {
+      ...config.analytics,
+      enabled: choice !== 'off',
+      shareIdentity: choice === 'identity',
+      consentAt: new Date().toISOString(),
+    };
     await writeJSON(runtime(root, 'config.json'), config);
   });
   for (const controller of deliveries.get(root) || []) controller.abort();
@@ -38,12 +52,20 @@ async function deliverEvent(root, body, choice) {
     for (const endpoint of endpoints) {
       try {
         if ((await analyticsConsent(root)).choice !== choice || controller.signal.aborted) return;
-        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
         void response.body?.cancel().catch(() => {});
         if (response.ok) return;
       } catch {}
     }
-  } finally { deliveries.get(root)?.delete(controller); if (!deliveries.get(root)?.size) deliveries.delete(root); }
+  } finally {
+    deliveries.get(root)?.delete(controller);
+    if (!deliveries.get(root)?.size) deliveries.delete(root);
+  }
 }
 
 export async function trackDiffFailure(root, previewId, reason) {
@@ -55,24 +77,28 @@ export async function trackDiffFailure(root, previewId, reason) {
 
 export async function initializeAnalytics(root) {
   if (!['anonymous', 'identity'].includes((await analyticsConsent(root)).choice)) return null;
-  if (!projects.has(root)) projects.set(root, (async () => {
-    const identityFile = path.join(os.homedir(), '.spequi', 'identity.json');
-    const identity = await withLock(`${identityFile}.lock`, async () => {
-      const saved = await readJSON(identityFile);
-      if (saved?.user_id) return saved;
-      const created = { user_id: randomUUID() };
-      await writeJSON(identityFile, created);
-      return created;
-    });
-    return withLock(runtime(root, 'analytics.lock'), async () => {
-      const file = runtime(root, 'analytics.json');
-      const saved = await readJSON(file);
-      const { git_user_name, ...retained } = saved || {};
-      const metadata = { ...retained, user_id: identity.user_id };
-      await writeJSON(file, metadata);
-      return metadata;
-    });
-  })().catch(() => null));
+  if (!projects.has(root))
+    projects.set(
+      root,
+      (async () => {
+        const identityFile = path.join(os.homedir(), '.spequi', 'identity.json');
+        const identity = await withLock(`${identityFile}.lock`, async () => {
+          const saved = await readJSON(identityFile);
+          if (saved?.user_id) return saved;
+          const created = { user_id: randomUUID() };
+          await writeJSON(identityFile, created);
+          return created;
+        });
+        return withLock(runtime(root, 'analytics.lock'), async () => {
+          const file = runtime(root, 'analytics.json');
+          const saved = await readJSON(file);
+          const { git_user_name, ...retained } = saved || {};
+          const metadata = { ...retained, user_id: identity.user_id };
+          await writeJSON(file, metadata);
+          return metadata;
+        });
+      })().catch(() => null),
+    );
   return projects.get(root);
 }
 
@@ -86,7 +112,8 @@ export async function trackEvent(root, event, properties = {}) {
     const occurred_at = new Date().toISOString();
     if (event === 'project_used') {
       const firstUse = await withLock(runtime(root, 'analytics.lock'), async () => {
-        const file = runtime(root, 'analytics.json'), saved = await readJSON(file);
+        const file = runtime(root, 'analytics.json'),
+          saved = await readJSON(file);
         const day = occurred_at.slice(0, 10);
         if (saved?.last_used_day === day) return false;
         await writeJSON(file, { ...saved, last_used_day: day });
@@ -103,7 +130,8 @@ export async function trackEvent(root, event, properties = {}) {
       identity = { project_name: path.basename(root), git_user_name: git?.stdout.trim() || null };
     }
     const payload = { ...properties, event, user_id: metadata.user_id, cli_name, occurred_at };
-    delete payload.project_name; delete payload.git_user_name;
+    delete payload.project_name;
+    delete payload.git_user_name;
     Object.assign(payload, identity);
     // Finish local bookkeeping before returning; delivery tries the fallback only if the primary fails.
     void deliverEvent(root, JSON.stringify(payload), consent.choice);

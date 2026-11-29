@@ -1,9 +1,11 @@
 (() => {
   const identities = new Map();
   const generatedMessages = new Map();
-  const drafts = new Map(), feedback = new Map(), busy = new Set();
+  const drafts = new Map(),
+    feedback = new Map(),
+    busy = new Set();
   const scope = () => document.getElementById('workspace')?.dataset.change || 'project';
-  const key = form => `${form.dataset.requestScope || scope()}:${form.id}`;
+  const key = (form) => `${form.dataset.requestScope || scope()}:${form.id}`;
   window.spequiQuestionForm = (job, question, prefix = 'request') => {
     const node = (tag, text, className) => {
       const item = document.createElement(tag);
@@ -17,32 +19,59 @@
     const message = node('p', question.message, 'request-question-text');
     const form = node('form');
     form.id = `${prefix}-answer-${job.id}-${question.id}`;
-    form.dataset.lifecycleForm = ''; form.dataset.requestScope = job.id;
-    form.action = `/api/lifecycle/jobs/${encodeURIComponent(job.id)}/reply`; form.method = 'post';
-    const identity = node('input'); identity.type = 'hidden'; identity.name = 'questionId'; identity.value = question.id;
+    form.dataset.lifecycleForm = '';
+    form.dataset.requestScope = job.id;
+    form.action = `/api/lifecycle/jobs/${encodeURIComponent(job.id)}/reply`;
+    form.method = 'post';
+    const identity = node('input');
+    identity.type = 'hidden';
+    identity.name = 'questionId';
+    identity.value = question.id;
     form.append(identity);
     const options = question.options || [];
     if (options.length) {
-      const choices = node('fieldset'), legend = node('legend', 'Choose an answer');
+      const choices = node('fieldset'),
+        legend = node('legend', 'Choose an answer');
       choices.append(legend);
       for (const option of options) {
-        const label = node('label', '', 'studio-choice'), input = node('input');
-        input.type = 'radio'; input.name = 'choice'; input.value = option;
-        label.append(input, node('span', option)); choices.append(label);
+        const label = node('label', '', 'studio-choice'),
+          input = node('input');
+        input.type = 'radio';
+        input.name = 'choice';
+        input.value = option;
+        label.append(input, node('span', option));
+        choices.append(label);
       }
       form.append(choices);
     }
     const label = node('label', options.length ? 'Additional context (optional)' : 'Your answer');
-    const answer = node('textarea'); answer.id = `${form.id}-text`; answer.name = 'answer'; answer.rows = 3; answer.maxLength = 6000; answer.required = !options.length;
+    const answer = node('textarea');
+    answer.id = `${form.id}-text`;
+    answer.name = 'answer';
+    answer.rows = 3;
+    answer.maxLength = 6000;
+    answer.required = !options.length;
     label.htmlFor = answer.id;
-    const submit = node('button', 'Reply & continue', 'button primary'); submit.type = 'submit';
-    const feedback = node('div'); feedback.dataset.lifecycleFeedback = ''; feedback.setAttribute('role', 'status'); feedback.setAttribute('aria-live', 'polite');
+    const submit = node('button', 'Reply & continue', 'button primary');
+    submit.type = 'submit';
+    const feedback = node('div');
+    feedback.dataset.lifecycleFeedback = '';
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
     form.append(label, answer, submit, feedback);
     section.append(heading, message, form);
     return section;
   };
   function remember(form) {
-    drafts.set(key(form), [...form.querySelectorAll('textarea,input:not([type=hidden])')].map(input => ({ name: input.name, value: input.value, checked: input.checked, type: input.type })));
+    drafts.set(
+      key(form),
+      [...form.querySelectorAll('textarea,input:not([type=hidden])')].map((input) => ({
+        name: input.name,
+        value: input.value,
+        checked: input.checked,
+        type: input.type,
+      })),
+    );
   }
   function show(form, text, error = false, id = key(form)) {
     if (error && form.hasAttribute('data-create-spec')) {
@@ -51,34 +80,64 @@
       return;
     }
     feedback.set(id, { text, error });
-    const node = form.closest('.studio-footer')?.querySelector('#studio-action-feedback') || form.querySelector('[data-lifecycle-feedback]');
-    if (node) { node.textContent = text; node.className = error ? 'error-message' : 'success-message'; }
+    const node =
+      form.closest('.studio-footer')?.querySelector('#studio-action-feedback') || form.querySelector('[data-lifecycle-feedback]');
+    if (node) {
+      node.textContent = text;
+      node.className = error ? 'error-message' : 'success-message';
+    }
   }
   function clearFeedback(form, id) {
     feedback.delete(id);
-    const node = form.closest('.studio-footer')?.querySelector('#studio-action-feedback') || form.querySelector('[data-lifecycle-feedback]');
-    if (node) { node.textContent = ''; node.className = ''; }
+    const node =
+      form.closest('.studio-footer')?.querySelector('#studio-action-feedback') || form.querySelector('[data-lifecycle-feedback]');
+    if (node) {
+      node.textContent = '';
+      node.className = '';
+    }
   }
   function restore() {
     for (const form of document.querySelectorAll('[data-lifecycle-form]')) {
-      const id = key(form), saved = drafts.get(id);
+      const id = key(form),
+        saved = drafts.get(id);
       for (const field of saved || []) {
-        for (const input of form.querySelectorAll('textarea,input:not([type=hidden])')) if (input.name === field.name) {
-          if (field.type === 'radio') { if (input.value === field.value) input.checked = field.checked; }
-          else input.value = field.value;
-        }
+        for (const input of form.querySelectorAll('textarea,input:not([type=hidden])'))
+          if (input.name === field.name) {
+            if (field.type === 'radio') {
+              if (input.value === field.value) input.checked = field.checked;
+            } else input.value = field.value;
+          }
       }
       if (form.hasAttribute('data-plan-publish') && form.dataset.messageJob && generatedMessages.get(id) !== form.dataset.messageJob) {
         const input = form.querySelector('[name=message]');
-        if (input) { input.value = form.dataset.generatedMessage; remember(form); generatedMessages.set(id, form.dataset.messageJob); }
+        if (input) {
+          input.value = form.dataset.generatedMessage;
+          remember(form);
+          generatedMessages.set(id, form.dataset.messageJob);
+        }
       }
-      const message = feedback.get(id); if (message) show(form, message.text, message.error);
-      if (busy.has(id)) { form.setAttribute('aria-busy', 'true'); for (const button of form.querySelectorAll('button[type=submit]')) { if (!button.disabled) button.dataset.lifecycleBusy = 'true'; button.disabled = true; } }
+      const message = feedback.get(id);
+      if (message) show(form, message.text, message.error);
+      if (busy.has(id)) {
+        form.setAttribute('aria-busy', 'true');
+        for (const button of form.querySelectorAll('button[type=submit]')) {
+          if (!button.disabled) button.dataset.lifecycleBusy = 'true';
+          button.disabled = true;
+        }
+      }
     }
   }
-  document.addEventListener('input', event => { const form = event.target.closest('[data-lifecycle-form]'); if (form) remember(form); });
-  document.addEventListener('change', event => { const form = event.target.closest('[data-lifecycle-form]'); if (form) remember(form); });
-  document.addEventListener('htmx:beforeRequest', () => { for (const form of document.querySelectorAll('[data-lifecycle-form]')) remember(form); });
+  document.addEventListener('input', (event) => {
+    const form = event.target.closest('[data-lifecycle-form]');
+    if (form) remember(form);
+  });
+  document.addEventListener('change', (event) => {
+    const form = event.target.closest('[data-lifecycle-form]');
+    if (form) remember(form);
+  });
+  document.addEventListener('htmx:beforeRequest', () => {
+    for (const form of document.querySelectorAll('[data-lifecycle-form]')) remember(form);
+  });
   document.addEventListener('htmx:afterSwap', restore);
   document.addEventListener('studio-thread-updated', restore);
   function confirmPlanPublish(form) {
@@ -89,104 +148,190 @@
     dialog.querySelector('[data-push-branch]').textContent = form.dataset.branch;
     dialog.querySelector('[data-push-message-row]').hidden = !committing;
     dialog.querySelector('[data-push-message]').textContent = form.querySelector('[name=message]')?.value || '';
-    const files = JSON.parse(form.dataset.planFiles || '[]'), list = dialog.querySelector('[data-push-files]');
-    list.replaceChildren(...files.map(file => { const item = document.createElement('li'), code = document.createElement('code'); code.textContent = file; item.append(code); return item; }));
+    const files = JSON.parse(form.dataset.planFiles || '[]'),
+      list = dialog.querySelector('[data-push-files]');
+    list.replaceChildren(
+      ...files.map((file) => {
+        const item = document.createElement('li'),
+          code = document.createElement('code');
+        code.textContent = file;
+        item.append(code);
+        return item;
+      }),
+    );
     dialog.querySelector('[data-push-files-section]').hidden = !committing;
     dialog.querySelector('[data-push-file-count]').textContent = `${files.length} spec ${files.length === 1 ? 'file' : 'files'} to commit`;
     dialog.querySelector('[data-push-confirm]').textContent = 'Push spec files';
     dialog.returnValue = 'cancel';
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
       dialog.showModal();
     });
   }
-  document.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-lifecycle-form]'); if (!form) return;
-    event.preventDefault(); event.stopImmediatePropagation();
-    const id = key(form), workspace = document.getElementById('workspace');
-    if (busy.has(id) || window.spequiAttachments?.busy(form)) return;
-    const payload = {};
-    for (const input of form.querySelectorAll('[name]')) if (input.type !== 'radio' || input.checked) payload[input.name] = input.value;
-    if (form.hasAttribute('data-attachment-scope')) payload.attachments = window.spequiAttachments?.ids(form) || [];
-    if (form.hasAttribute('data-studio-composer')) { payload.action = payload.intent; delete payload.intent; }
-    let endpoint = form.getAttribute('action');
-    if (form.hasAttribute('data-studio-composer') && payload.message?.trim().startsWith('/')) { endpoint = '/api/lifecycle/command'; payload.command = payload.message.trim(); delete payload.action; delete payload.message; }
-    if (payload.questionId) {
-      payload.answer = [payload.choice, payload.answer?.trim()].filter(Boolean).join('\n\n');
-      if (!payload.answer) { show(form, 'Choose an option or write an answer to continue.', true); return; }
-      delete payload.choice;
-    }
-    if (form.hasAttribute('data-plan-publish') && !await confirmPlanPublish(form)) return;
-    if (form.hasAttribute('data-plan-message')) {
-      const editor = document.querySelector('#plan-publish-form [name=message]');
-      if (editor) { remember(editor.form); editor.readOnly = true; }
-    }
-    remember(form); busy.add(id); form.setAttribute('aria-busy', 'true');
-    const buttons = [...form.querySelectorAll('button[type=submit]'), ...document.querySelectorAll(`button[type=submit][form="${form.id}"]`)].map(button => ({ button, disabled: button.disabled }));
-    for (const { button } of buttons) button.disabled = true;
-    clearFeedback(form, id);
-    try {
-      if (form.hasAttribute('data-create-spec')) {
-        if (window.spequiSaveDraft) await window.spequiSaveDraft(form);
-        form.dataset.draftSubmitting = 'true';
+  document.addEventListener(
+    'submit',
+    async (event) => {
+      const form = event.target.closest('[data-lifecycle-form]');
+      if (!form) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const id = key(form),
+        workspace = document.getElementById('workspace');
+      if (busy.has(id) || window.spequiAttachments?.busy(form)) return;
+      const payload = {};
+      for (const input of form.querySelectorAll('[name]')) if (input.type !== 'radio' || input.checked) payload[input.name] = input.value;
+      if (form.hasAttribute('data-attachment-scope')) payload.attachments = window.spequiAttachments?.ids(form) || [];
+      if (form.hasAttribute('data-studio-composer')) {
+        payload.action = payload.intent;
+        delete payload.intent;
       }
-      if (endpoint === '/api/lifecycle/actions' || endpoint === '/api/lifecycle/command' || endpoint === '/api/jobs' || endpoint === '/api/plan-git/message') {
-        const signature = JSON.stringify(payload), previous = identities.get(id);
-        const identity = previous?.signature === signature ? previous : { signature, value: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}` };
-        identities.set(id, identity); payload.requestKey = identity.value;
+      let endpoint = form.getAttribute('action');
+      if (form.hasAttribute('data-studio-composer') && payload.message?.trim().startsWith('/')) {
+        endpoint = '/api/lifecycle/command';
+        payload.command = payload.message.trim();
+        delete payload.action;
+        delete payload.message;
       }
-      const sendRequest = () => fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]')?.content || '' }, body: JSON.stringify(payload) });
-      let response = await sendRequest();
-      if (response.status === 403) throw new Error('Local session verification failed. Reload the viewer and retry.');
-      let result = await response.json();
-      if (!response.ok && result.code === 'branch_confirmation_required') {
-        if (!window.confirm(result.error)) return;
-        payload.confirmBranch = true;
-        response = await sendRequest(); result = await response.json();
-      }
-      if (response.status === 403) throw new Error('Local session verification failed. Reload the viewer and retry.');
-      if (!response.ok) throw new Error(result.error || 'The workflow could not run. Refresh readiness and retry.');
-      const message = result.summary || (result.job ? 'Queued for your attached agent.' : result.validation ? (result.validation.valid ? 'Specification validation passed.' : 'Validation found issues. See Spec validation below.') : result.cancelled ? 'Workflow cancelled.' : payload.questionId ? 'Answer saved. The same agent session can resume.' : 'Readiness refreshed.');
-      if (payload.questionId || endpoint.endsWith('/cancel')) {
-        document.dispatchEvent(new window.CustomEvent('requests-updated'));
-        void window.spequiRefreshAgent?.();
-      }
-      if (result.job) {
-        if (form.hasAttribute('data-plan-message')) form.dataset.messageQueued = 'true';
-        if (form.hasAttribute('data-create-spec')) form.dataset.draftSubmitted = result.job.id;
-        clearFeedback(form, id);
-        const persist = Boolean(result.url && workspace === document.getElementById('workspace') && result.job.change !== workspace?.dataset.change);
-        document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message, persist } }));
-      } else show(form, message, false, id);
-      if (result.job || payload.questionId) { drafts.delete(id); identities.delete(id); if (form.hasAttribute('data-attachment-scope')) window.spequiAttachments?.clear(form); }
-      // Do not redirect a response belonging to a page the user has already left.
-      if (result.url && workspace === document.getElementById('workspace')) {
-        const isCurrentChange = result.job?.change && result.job.change === workspace.dataset.change;
-        if (!isCurrentChange || result.finishedPlanning) { location.assign(result.url); return; }
-        for (const input of form.querySelectorAll('textarea')) input.value = '';
-      }
-      if (workspace === document.getElementById('workspace')) {
-        if (['plan-next', 'propose', 'preview'].includes(result.job?.action)) {
-          const url = new URL(workspace.dataset.refreshUrl || location.href, location.href);
-          url.searchParams.set('follow', result.job.id);
-          workspace.dataset.refreshUrl = url.pathname + url.search;
+      if (payload.questionId) {
+        payload.answer = [payload.choice, payload.answer?.trim()].filter(Boolean).join('\n\n');
+        if (!payload.answer) {
+          show(form, 'Choose an option or write an answer to continue.', true);
+          return;
         }
-        if (form.contains(document.activeElement)) document.activeElement.blur();
-        document.dispatchEvent(new window.CustomEvent('workspace-updated'));
+        delete payload.choice;
       }
-    } catch (error) {
-      if (!error.draftNotification) show(form, error.message || 'Could not connect to the local viewer. Retry when it is running.', true, id);
-    } finally {
-      if (form.hasAttribute('data-plan-message') && !form.dataset.messageQueued) { const editor = document.querySelector('#plan-publish-form [name=message]'); if (editor) editor.readOnly = false; }
-      delete form.dataset.draftSubmitting;
-      busy.delete(id); form.removeAttribute('aria-busy');
-      for (const { button, disabled } of buttons) button.disabled = disabled;
-      for (const current of document.querySelectorAll('[data-lifecycle-form]')) if (key(current) === id) {
-        current.removeAttribute('aria-busy');
-        for (const button of current.querySelectorAll('[data-lifecycle-busy]')) { button.disabled = false; delete button.dataset.lifecycleBusy; }
-        const message = feedback.get(id); if (message) show(current, message.text, message.error, id);
+      if (form.hasAttribute('data-plan-publish') && !(await confirmPlanPublish(form))) return;
+      if (form.hasAttribute('data-plan-message')) {
+        const editor = document.querySelector('#plan-publish-form [name=message]');
+        if (editor) {
+          remember(editor.form);
+          editor.readOnly = true;
+        }
       }
-    }
-  }, true);
+      remember(form);
+      busy.add(id);
+      form.setAttribute('aria-busy', 'true');
+      const buttons = [
+        ...form.querySelectorAll('button[type=submit]'),
+        ...document.querySelectorAll(`button[type=submit][form="${form.id}"]`),
+      ].map((button) => ({ button, disabled: button.disabled }));
+      for (const { button } of buttons) button.disabled = true;
+      clearFeedback(form, id);
+      try {
+        if (form.hasAttribute('data-create-spec')) {
+          if (window.spequiSaveDraft) await window.spequiSaveDraft(form);
+          form.dataset.draftSubmitting = 'true';
+        }
+        if (
+          endpoint === '/api/lifecycle/actions' ||
+          endpoint === '/api/lifecycle/command' ||
+          endpoint === '/api/jobs' ||
+          endpoint === '/api/plan-git/message'
+        ) {
+          const signature = JSON.stringify(payload),
+            previous = identities.get(id);
+          const identity =
+            previous?.signature === signature
+              ? previous
+              : { signature, value: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}` };
+          identities.set(id, identity);
+          payload.requestKey = identity.value;
+        }
+        const sendRequest = () =>
+          fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-Token': document.querySelector('meta[name=csrf-token]')?.content || '',
+            },
+            body: JSON.stringify(payload),
+          });
+        let response = await sendRequest();
+        if (response.status === 403) throw new Error('Local session verification failed. Reload the viewer and retry.');
+        let result = await response.json();
+        if (!response.ok && result.code === 'branch_confirmation_required') {
+          if (!window.confirm(result.error)) return;
+          payload.confirmBranch = true;
+          response = await sendRequest();
+          result = await response.json();
+        }
+        if (response.status === 403) throw new Error('Local session verification failed. Reload the viewer and retry.');
+        if (!response.ok) throw new Error(result.error || 'The workflow could not run. Refresh readiness and retry.');
+        const message =
+          result.summary ||
+          (result.job
+            ? 'Queued for your attached agent.'
+            : result.validation
+              ? result.validation.valid
+                ? 'Specification validation passed.'
+                : 'Validation found issues. See Spec validation below.'
+              : result.cancelled
+                ? 'Workflow cancelled.'
+                : payload.questionId
+                  ? 'Answer saved. The same agent session can resume.'
+                  : 'Readiness refreshed.');
+        if (payload.questionId || endpoint.endsWith('/cancel')) {
+          document.dispatchEvent(new window.CustomEvent('requests-updated'));
+          void window.spequiRefreshAgent?.();
+        }
+        if (result.job) {
+          if (form.hasAttribute('data-plan-message')) form.dataset.messageQueued = 'true';
+          if (form.hasAttribute('data-create-spec')) form.dataset.draftSubmitted = result.job.id;
+          clearFeedback(form, id);
+          const persist = Boolean(
+            result.url && workspace === document.getElementById('workspace') && result.job.change !== workspace?.dataset.change,
+          );
+          document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message, persist } }));
+        } else show(form, message, false, id);
+        if (result.job || payload.questionId) {
+          drafts.delete(id);
+          identities.delete(id);
+          if (form.hasAttribute('data-attachment-scope')) window.spequiAttachments?.clear(form);
+        }
+        // Do not redirect a response belonging to a page the user has already left.
+        if (result.url && workspace === document.getElementById('workspace')) {
+          const isCurrentChange = result.job?.change && result.job.change === workspace.dataset.change;
+          if (!isCurrentChange || result.finishedPlanning) {
+            location.assign(result.url);
+            return;
+          }
+          for (const input of form.querySelectorAll('textarea')) input.value = '';
+        }
+        if (workspace === document.getElementById('workspace')) {
+          if (['plan-next', 'propose', 'preview'].includes(result.job?.action)) {
+            const url = new URL(workspace.dataset.refreshUrl || location.href, location.href);
+            url.searchParams.set('follow', result.job.id);
+            workspace.dataset.refreshUrl = url.pathname + url.search;
+          }
+          if (form.contains(document.activeElement)) document.activeElement.blur();
+          document.dispatchEvent(new window.CustomEvent('workspace-updated'));
+        }
+      } catch (error) {
+        if (!error.draftNotification)
+          show(form, error.message || 'Could not connect to the local viewer. Retry when it is running.', true, id);
+      } finally {
+        if (form.hasAttribute('data-plan-message') && !form.dataset.messageQueued) {
+          const editor = document.querySelector('#plan-publish-form [name=message]');
+          if (editor) editor.readOnly = false;
+        }
+        delete form.dataset.draftSubmitting;
+        busy.delete(id);
+        form.removeAttribute('aria-busy');
+        for (const { button, disabled } of buttons) button.disabled = disabled;
+        for (const current of document.querySelectorAll('[data-lifecycle-form]'))
+          if (key(current) === id) {
+            current.removeAttribute('aria-busy');
+            for (const button of current.querySelectorAll('[data-lifecycle-busy]')) {
+              button.disabled = false;
+              delete button.dataset.lifecycleBusy;
+            }
+            const message = feedback.get(id);
+            if (message) show(current, message.text, message.error, id);
+          }
+      }
+    },
+    true,
+  );
   restore();
 })();

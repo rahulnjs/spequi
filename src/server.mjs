@@ -11,7 +11,19 @@ import chokidar from 'chokidar';
 import { setTimeout as delay } from 'node:timers/promises';
 import { exists, readJSON, writeJSON, runtime, isPreviewSnapshotPath, acquireLock, cleanupTemporaryFiles } from './files.mjs';
 import { inventory, readArtifact, escape, jobMatchesChange } from './specs.mjs';
-import { listJobs, enqueue, updateJob, agentStatus, getJob, pendingStatuses, createJobReader, claimNext, heartbeat, stopPolling, queueStatus } from './jobs.mjs';
+import {
+  listJobs,
+  enqueue,
+  updateJob,
+  agentStatus,
+  getJob,
+  pendingStatuses,
+  createJobReader,
+  claimNext,
+  heartbeat,
+  stopPolling,
+  queueStatus,
+} from './jobs.mjs';
 import { applyPreview, previewResult } from './previews.mjs';
 import { workspace, shell, icon } from './views.mjs';
 import { addComment, deleteComment, exportFeedback, reviewScope } from './review-store.mjs';
@@ -26,7 +38,7 @@ import { listDrafts, saveDraft, deleteDraft, resumeDraft } from './drafts.mjs';
 import { requestPage, deleteRequest, retryRequest, dismissRequest, inboxState } from './requests.mjs';
 import { checkForUpdate } from './updates.mjs';
 import { viewerVersion } from './project.mjs';
-import { conversation, planningCard } from './studio-view.mjs';
+import { conversation, planningCard } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
 import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
@@ -34,31 +46,53 @@ import { createStartup, startupPage } from './startup.mjs';
 
 const require = createRequire(import.meta.url);
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
-function tokenMatches(actual, expected) { return typeof actual === 'string' && actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected)); }
+function tokenMatches(actual, expected) {
+  return typeof actual === 'string' && actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
+}
 async function body(request, limit = 100000) {
-  const chunks = []; let size = 0;
-  for await (const chunk of request) { size += chunk.length; if (size > limit) throw new Error('Request body is too large'); chunks.push(chunk); }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) throw new Error('Request body is too large');
+    chunks.push(chunk);
+  }
   const text = Buffer.concat(chunks).toString('utf8');
   return request.headers['content-type']?.includes('application/json') ? JSON.parse(text) : Object.fromEntries(new URLSearchParams(text));
 }
 export async function startServer({ root = process.cwd(), port, quiet = false, readinessCheck, loader = false } = {}) {
   root = await fs.realpath(root);
-  if (!await exists(runtime(root, 'config.json'))) throw new Error('Run spequi init in this project first');
+  if (!(await exists(runtime(root, 'config.json')))) throw new Error('Run spequi init in this project first');
   const config = await readJSON(runtime(root, 'config.json'));
   await initializeAnalytics(root);
   const selectedPort = port ?? config.port ?? 4310;
-  if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535) throw new Error('Port must be an integer from 0 to 65535');
+  if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535)
+    throw new Error('Port must be an integer from 0 to 65535');
   const releaseServer = await acquireLock(runtime(root, 'server.lock'), { waitMs: 0 });
-  try { await cleanupTemporaryFiles(root); } catch (error) { await releaseServer(); throw error; }
-  const csrf = randomBytes(32).toString('hex'), agentToken = randomBytes(32).toString('hex');
+  try {
+    await cleanupTemporaryFiles(root);
+  } catch (error) {
+    await releaseServer();
+    throw error;
+  }
+  const csrf = randomBytes(32).toString('hex'),
+    agentToken = randomBytes(32).toString('hex');
   const jobReader = createJobReader(root);
-  let broadcast = () => {}, closed = false;
-  const state = createWorkspaceState(root, { check: readinessCheck, changed: change => broadcast('readiness', { change }) });
+  let broadcast = () => {},
+    closed = false;
+  const state = createWorkspaceState(root, { check: readinessCheck, changed: (change) => broadcast('readiness', { change }) });
   let origin, wss, startup;
   const permissions = createPermissions(root, { changed: () => broadcast('permission'), watching: () => Boolean(wss?.clients.size) });
   const versionCheck = checkForUpdate(root);
   const send = (response, status, content, type = 'text/html; charset=utf-8', headers = {}) => {
-    response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers }); response.end(content);
+    response.writeHead(status, {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      ...headers,
+    });
+    response.end(content);
   };
   const server = http.createServer(async (request, response) => {
     try {
@@ -66,9 +100,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       if (!allowedHosts.includes(request.headers.host)) return send(response, 403, 'Invalid local host');
       const url = new URL(request.url, origin);
       if (request.method === 'POST' && url.pathname.startsWith('/api/agent/')) {
-        if (request.headers.origin || !tokenMatches(request.headers.authorization, `Bearer ${agentToken}`)) return send(response, 403, JSON.stringify({ error: 'Project agent authentication failed' }), 'application/json');
-        const payload = await body(request), operation = url.pathname.slice('/api/agent/'.length);
-        const name = payload.name || 'Spequi Agent', sessionId = payload.sessionId;
+        if (request.headers.origin || !tokenMatches(request.headers.authorization, `Bearer ${agentToken}`))
+          return send(response, 403, JSON.stringify({ error: 'Project agent authentication failed' }), 'application/json');
+        const payload = await body(request),
+          operation = url.pathname.slice('/api/agent/'.length);
+        const name = payload.name || 'Spequi Agent',
+          sessionId = payload.sessionId;
         if (typeof name !== 'string' || !name.trim() || name.length > 100) throw new Error('Invalid agent display name');
         let result;
         if (['report', 'next', 'wait'].includes(operation) && payload.hostSessions?.length) permissions.attach(payload.hostSessions);
@@ -79,115 +116,268 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           const deadline = Date.now() + seconds * 1000;
           const pollId = randomBytes(16).toString('hex');
           try {
-          do {
-            await heartbeat(root, name, sessionId, { polling: true, pollId });
-            const jobs = await jobReader.read(), queue = await queueStatus(root, jobs);
-            if (operation === 'wait' && queue.queued && !queue.active) { result = { available: true, queue }; break; }
-            if (operation === 'next' && queue.queued && !queue.active) {
-              const job = await claimNext(root, name, sessionId);
-              if (job) { result = { job }; break; }
-            }
-            if (queue.status === 'blocked') throw Object.assign(new Error(queue.message), { code: 'QUEUE_BLOCKED' });
-            if (Date.now() >= deadline || closed || response.destroyed) { result = operation === 'wait' ? { available: false, queue } : { job: null, queue }; break; }
-            await delay(250);
-          } while (true);
-          } finally { await stopPolling(root, name, sessionId, pollId); }
+            do {
+              await heartbeat(root, name, sessionId, { polling: true, pollId });
+              const jobs = await jobReader.read(),
+                queue = await queueStatus(root, jobs);
+              if (operation === 'wait' && queue.queued && !queue.active) {
+                result = { available: true, queue };
+                break;
+              }
+              if (operation === 'next' && queue.queued && !queue.active) {
+                const job = await claimNext(root, name, sessionId);
+                if (job) {
+                  result = { job };
+                  break;
+                }
+              }
+              if (queue.status === 'blocked') throw Object.assign(new Error(queue.message), { code: 'QUEUE_BLOCKED' });
+              if (Date.now() >= deadline || closed || response.destroyed) {
+                result = operation === 'wait' ? { available: false, queue } : { job: null, queue };
+                break;
+              }
+              await delay(250);
+            } while (true);
+          } finally {
+            await stopPolling(root, name, sessionId, pollId);
+          }
         } else if (operation === 'report') result = await reportSession(root, { ...payload.report, agent: name });
         else if (operation === 'ask') result = await askJob(root, payload.id, payload.token, payload);
         else if (operation === 'input') {
           const seconds = Number(payload.wait || 0);
           if (!Number.isFinite(seconds) || seconds < 0 || seconds > 300) throw new Error('Wait must be between 0 and 300 seconds');
           const deadline = Date.now() + seconds * 1000;
-          do { result = await jobInput(root, payload.id, payload.token); if (result.status !== 'awaiting-input' || Date.now() >= deadline || closed || response.destroyed) break; await delay(250); } while (true);
+          do {
+            result = await jobInput(root, payload.id, payload.token);
+            if (result.status !== 'awaiting-input' || Date.now() >= deadline || closed || response.destroyed) break;
+            await delay(250);
+          } while (true);
         } else if (['log', 'finish', 'fail'].includes(operation)) {
           result = await updateJob(root, payload.id, payload.token, operation, payload.message);
           if (operation !== 'log') state.invalidate(result.change);
-        }
-        else if (operation === 'list') result = (await jobReader.read()).map(({ claimToken, instructions, ...job }) => job);
+        } else if (operation === 'list') result = (await jobReader.read()).map(({ claimToken, instructions, ...job }) => job);
         else throw new Error('Unknown agent operation');
-        if (!response.destroyed) return send(response, 200, JSON.stringify({ ...(['list'].includes(operation) ? { jobs: result } : result), root, protocol: 1 }), 'application/json');
+        if (!response.destroyed)
+          return send(
+            response,
+            200,
+            JSON.stringify({ ...(['list'].includes(operation) ? { jobs: result } : result), root, protocol: 1 }),
+            'application/json',
+          );
         return;
       }
       if (request.method === 'GET') {
-        if (['/docs', '/docs/'].includes(url.pathname)) return send(response, 200, await fs.readFile(path.join(publicDir, 'index.html')), 'text/html; charset=utf-8');
+        if (['/docs', '/docs/'].includes(url.pathname))
+          return send(response, 200, await fs.readFile(path.join(publicDir, 'index.html')), 'text/html; charset=utf-8');
         if (url.pathname === '/' && url.searchParams.get('view') === 'lifecycle') {
           url.searchParams.set('view', 'studio');
           return send(response, 302, '', undefined, { Location: url.pathname + url.search });
         }
-        if (['/assets/fonts.css', '/assets/app.css', '/assets/diff.css', '/assets/app.js', '/assets/review.css', '/assets/review.js', '/assets/workflow.js', '/assets/studio.css', '/assets/studio.js', '/assets/session.js', '/assets/requests.js', '/assets/permissions.js', '/assets/startup.js'].includes(url.pathname)) {
+        if (
+          [
+            '/assets/fonts.css',
+            '/assets/app.css',
+            '/assets/requests.css',
+            '/assets/new-spec.css',
+            '/assets/plan-push.css',
+            '/assets/workflow.css',
+            '/assets/session.css',
+            '/assets/diff.css',
+            '/assets/app.js',
+            '/assets/review.css',
+            '/assets/review.js',
+            '/assets/workflow.js',
+            '/assets/studio.css',
+            '/assets/studio.js',
+            '/assets/session.js',
+            '/assets/requests.js',
+            '/assets/permissions.js',
+            '/assets/startup.js',
+          ].includes(url.pathname)
+        ) {
           const file = path.join(publicDir, path.basename(url.pathname));
           return send(response, 200, await fs.readFile(file), url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript');
         }
         const fontMatch = url.pathname.match(/^\/assets\/fonts\/([a-z0-9-]+\.woff2)$/);
         if (fontMatch) {
-          const content = await fs.readFile(path.join(publicDir, 'fonts', fontMatch[1])).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+          const content = await fs.readFile(path.join(publicDir, 'fonts', fontMatch[1])).catch((error) => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+          });
           return content ? send(response, 200, content, 'font/woff2') : send(response, 404, 'Font not found');
         }
-        if (url.pathname === '/vendor/htmx.js') return send(response, 200, await fs.readFile(require.resolve('htmx.org/dist/htmx.min.js')), 'text/javascript');
-        if (url.pathname === '/favicon.svg') return send(response, 200, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#3f62b5"/><path d="m6 11 10-6 10 6-10 6-10-6Zm0 6 10 6 10-6m-20 6 10 6 10-6" fill="none" stroke="#f3f5fb" stroke-width="2"/></svg>', 'image/svg+xml');
-        if (url.pathname === '/api/raw') return send(response, 200, await readArtifact(root, url.searchParams.get('file') || ''), 'text/plain; charset=utf-8');
+        if (url.pathname === '/vendor/htmx.js')
+          return send(response, 200, await fs.readFile(require.resolve('htmx.org/dist/htmx.min.js')), 'text/javascript');
+        if (url.pathname === '/favicon.svg')
+          return send(
+            response,
+            200,
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#3f62b5"/><path d="m6 11 10-6 10 6-10 6-10-6Zm0 6 10 6 10-6m-20 6 10 6 10-6" fill="none" stroke="#f3f5fb" stroke-width="2"/></svg>',
+            'image/svg+xml',
+          );
+        if (url.pathname === '/api/raw')
+          return send(response, 200, await readArtifact(root, url.searchParams.get('file') || ''), 'text/plain; charset=utf-8');
         if (url.pathname === '/api/state') {
           const [data, jobs] = await Promise.all([state.data(), jobReader.read()]);
-          return send(response, 200, JSON.stringify({ data, jobs: jobs.map(({ claimToken, instructions, ...job }) => job), agent: await agentStatus(root, { jobs }) }), 'application/json');
+          return send(
+            response,
+            200,
+            JSON.stringify({
+              data,
+              jobs: jobs.map(({ claimToken, instructions, ...job }) => job),
+              agent: await agentStatus(root, { jobs }),
+            }),
+            'application/json',
+          );
         }
-        if (url.pathname === '/api/agent-status') return send(response, 200, JSON.stringify(await agentStatus(root, { jobs: await jobReader.read() })), 'application/json');
+        if (url.pathname === '/api/agent-status')
+          return send(response, 200, JSON.stringify(await agentStatus(root, { jobs: await jobReader.read() })), 'application/json');
         if (url.pathname === '/api/requests') {
-          const jobs = await jobReader.read(), agent = await agentStatus(root, { jobs });
+          const jobs = await jobReader.read(),
+            agent = await agentStatus(root, { jobs });
           const result = requestPage(jobs, Object.fromEntries(url.searchParams), { agent, dismissed: await inboxState(root) });
           const expose = ({ claimToken, instructions, workflow, workingDirectory, ...job }) => job;
-          return send(response, 200, JSON.stringify({ ...result, items: result.items.map(expose), recent: result.recent?.map(expose) }), 'application/json');
+          return send(
+            response,
+            200,
+            JSON.stringify({ ...result, items: result.items.map(expose), recent: result.recent?.map(expose) }),
+            'application/json',
+          );
         }
         if (url.pathname === '/api/startup') {
           if (!startup) return send(response, 404, 'Page not found');
           return send(response, 200, JSON.stringify(await startup.status()), 'application/json');
         }
-        if (url.pathname === '/api/permissions') return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
+        if (url.pathname === '/api/permissions')
+          return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
         if (url.pathname === '/api/update-status') return send(response, 200, JSON.stringify(await versionCheck), 'application/json');
         if (url.pathname === '/api/privacy') return send(response, 200, JSON.stringify(await analyticsConsent(root)), 'application/json');
         if (url.pathname === '/api/activity') {
           const [jobs, drafts] = await Promise.all([jobReader.read(), listDrafts(root)]);
           const change = url.searchParams.get('change');
           const validChange = typeof change === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,160}$/.test(change);
-          const agent = await agentStatus(root, { jobs }), selected = validChange ? { id: change, archived: /^\d{4}-\d{2}-\d{2}-/.test(change) && !await exists(path.join(root, 'openspec', 'changes', change)) } : null;
-          const relevant = jobs.filter(job => !job.hiddenAt && (selected && jobMatchesChange(job, selected) || job.id === url.searchParams.get('creation')));
-          const draftStates = await Promise.all(drafts.map(async draft => ({ id: draft.id, change: draft.change, creationId: draft.creationId, status: jobs.find(job => job.id === draft.creationId)?.status, hasPlan: Boolean(draft.creationId && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(draft.change) && await exists(path.join(root, 'openspec', 'changes', draft.change))) })));
+          const agent = await agentStatus(root, { jobs }),
+            selected = validChange
+              ? {
+                  id: change,
+                  archived: /^\d{4}-\d{2}-\d{2}-/.test(change) && !(await exists(path.join(root, 'openspec', 'changes', change))),
+                }
+              : null;
+          const relevant = jobs.filter(
+            (job) => !job.hiddenAt && ((selected && jobMatchesChange(job, selected)) || job.id === url.searchParams.get('creation')),
+          );
+          const draftStates = await Promise.all(
+            drafts.map(async (draft) => ({
+              id: draft.id,
+              change: draft.change,
+              creationId: draft.creationId,
+              status: jobs.find((job) => job.id === draft.creationId)?.status,
+              hasPlan: Boolean(
+                draft.creationId &&
+                /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(draft.change) &&
+                (await exists(path.join(root, 'openspec', 'changes', draft.change))),
+              ),
+            })),
+          );
           const inbox = requestPage(jobs, {}, { agent, dismissed: await inboxState(root) });
-          const creation = !selected && jobs.find(job => job.id === url.searchParams.get('creation') && job.action === 'start-plan');
-          return send(response, 200, JSON.stringify({ notifications: jobs.filter(job => !job.hiddenAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 100).map(({ id, action, change, status, updatedAt }) => ({ id, action, change, status, updatedAt })), agent, attention: inbox.attention, inboxCount: inbox.total, revision: JSON.stringify(relevant.map(job => [job.id, job.status])), thread: creation ? planningCard(creation, agent, icon) : conversation(relevant, agent, icon), drafts: draftStates, active: jobs.filter(job => pendingStatuses.includes(job.status)).map(job => ({ id: job.id, change: job.change, status: job.status })) }), 'application/json');
+          const creation = !selected && jobs.find((job) => job.id === url.searchParams.get('creation') && job.action === 'start-plan');
+          return send(
+            response,
+            200,
+            JSON.stringify({
+              notifications: jobs
+                .filter((job) => !job.hiddenAt)
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+                .slice(0, 100)
+                .map(({ id, action, change, status, updatedAt }) => ({ id, action, change, status, updatedAt })),
+              agent,
+              attention: inbox.attention,
+              inboxCount: inbox.total,
+              revision: JSON.stringify(relevant.map((job) => [job.id, job.status])),
+              thread: creation ? planningCard(creation, agent, icon) : conversation(relevant, agent, icon),
+              drafts: draftStates,
+              active: jobs
+                .filter((job) => pendingStatuses.includes(job.status))
+                .map((job) => ({ id: job.id, change: job.change, status: job.status })),
+            }),
+            'application/json',
+          );
         }
-        const imageMatch = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)\/([a-f0-9-]{36}\.[a-z0-9]{1,12})$/);
+        const imageMatch = url.pathname.match(
+          /^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)\/([a-f0-9-]{36}\.[a-z0-9]{1,12})$/,
+        );
         if (imageMatch) {
           if (!imageMatch[1].startsWith('draft-')) await reviewScope(root, imageMatch[1]);
           const image = await readReviewImage(root, imageMatch[1], imageMatch[2]);
-          return send(response, 200, image.bytes, image.type, image.type === 'application/octet-stream' ? { 'Content-Disposition': `attachment; filename="${image.id}"; filename*=UTF-8''${encodeURIComponent(image.name)}` } : {});
+          return send(
+            response,
+            200,
+            image.bytes,
+            image.type,
+            image.type === 'application/octet-stream'
+              ? { 'Content-Disposition': `attachment; filename="${image.id}"; filename*=UTF-8''${encodeURIComponent(image.name)}` }
+              : {},
+          );
         }
         const patchMatch = url.pathname.match(/^\/api\/previews\/([a-zA-Z0-9_-]+)\/patch$/);
         if (patchMatch) {
           const result = await previewResult(root, patchMatch[1]);
           if (!result) return send(response, 404, 'Preview not found');
-          return send(response, 200, result.changes.map(change => change.patch).join('\n'), 'text/plain; charset=utf-8', { 'Content-Disposition': 'attachment; filename="preview.patch"' });
+          return send(response, 200, result.changes.map((change) => change.patch).join('\n'), 'text/plain; charset=utf-8', {
+            'Content-Disposition': 'attachment; filename="preview.patch"',
+          });
         }
         if (url.pathname !== '/') return send(response, 404, 'Page not found');
-        const security = { 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
-        if (startup && !request.headers['hx-request'] && !await startup.finished()) return send(response, 200, startupPage({ version: viewerVersion, csrf }), 'text/html; charset=utf-8', security);
+        const security = {
+          'Content-Security-Policy':
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        };
+        if (startup && !request.headers['hx-request'] && !(await startup.finished()))
+          return send(response, 200, startupPage({ version: viewerVersion, csrf }), 'text/html; charset=utf-8', security);
         const [data, jobs, drafts] = await Promise.all([state.data(), jobReader.read(), listDrafts(root)]);
         const agent = await agentStatus(root, { jobs });
-        const content = await workspace({ root, data, params: Object.fromEntries(url.searchParams), jobs, drafts, agent, getReadiness: (_root, change) => state.readiness(change) });
-        return send(response, 200, request.headers['hx-request'] ? content : shell(content, data, csrf, Object.fromEntries(url.searchParams), await analyticsConsent(root)), 'text/html; charset=utf-8', security);
+        const content = await workspace({
+          root,
+          data,
+          params: Object.fromEntries(url.searchParams),
+          jobs,
+          drafts,
+          agent,
+          getReadiness: (_root, change) => state.readiness(change),
+        });
+        return send(
+          response,
+          200,
+          request.headers['hx-request']
+            ? content
+            : shell(content, data, csrf, Object.fromEntries(url.searchParams), await analyticsConsent(root)),
+          'text/html; charset=utf-8',
+          security,
+        );
       }
       if (request.method !== 'POST') return send(response, 405, 'Method not allowed');
-      if (![origin, `http://localhost:${server.address().port}`].includes(request.headers.origin) || !tokenMatches(request.headers['x-csrf-token'], csrf)) {
+      if (
+        ![origin, `http://localhost:${server.address().port}`].includes(request.headers.origin) ||
+        !tokenMatches(request.headers['x-csrf-token'], csrf)
+      ) {
         const error = 'Your workspace session expired. Reload the page and retry.';
-        return request.headers.accept?.includes('application/json') ? send(response, 403, JSON.stringify({ error }), 'application/json') : send(response, 403, `<p class="error-message">${error}</p>`);
+        return request.headers.accept?.includes('application/json')
+          ? send(response, 403, JSON.stringify({ error }), 'application/json')
+          : send(response, 403, `<p class="error-message">${error}</p>`);
       }
       const imageUpload = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)$/);
-      const payload = await body(request, imageUpload ? 7 * 1024 * 1024 : url.pathname.startsWith('/api/source-preview/') ? 2 * 1024 * 1024 : 100000);
+      const payload = await body(
+        request,
+        imageUpload ? 7 * 1024 * 1024 : url.pathname.startsWith('/api/source-preview/') ? 2 * 1024 * 1024 : 100000,
+      );
       if (imageUpload) {
         if (!imageUpload[1].startsWith('draft-')) await reviewScope(root, imageUpload[1]);
         return send(response, 201, JSON.stringify({ image: await saveReviewImage(root, imageUpload[1], payload) }), 'application/json');
       }
-      if (url.pathname === '/api/plan-git/message') return send(response, 201, JSON.stringify(await requestCommitMessage(root, payload)), 'application/json');
-      if (url.pathname === '/api/plan-git') return send(response, 200, JSON.stringify(await publishPlan(root, payload)), 'application/json');
+      if (url.pathname === '/api/plan-git/message')
+        return send(response, 201, JSON.stringify(await requestCommitMessage(root, payload)), 'application/json');
+      if (url.pathname === '/api/plan-git')
+        return send(response, 200, JSON.stringify(await publishPlan(root, payload)), 'application/json');
       if (url.pathname === '/api/privacy') {
         const consent = await saveAnalyticsConsent(root, payload.choice);
         if (consent.choice !== 'off') await trackEvent(root, 'project_used');
@@ -195,46 +385,95 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       }
       if (url.pathname === '/api/analytics') {
         if (payload.event === 'project_used') await trackEvent(root, 'project_used');
-        else if (payload.event === 'file_diff_viewed' && /^[a-zA-Z0-9_-]{1,100}$/.test(payload.preview_id || '') && Number.isInteger(payload.changed_file_count) && payload.changed_file_count > 0 && ['unified', 'split'].includes(payload.layout)) {
-          await trackEvent(root, 'file_diff_viewed', { preview_id: payload.preview_id, changed_file_count: payload.changed_file_count, layout: payload.layout });
+        else if (
+          payload.event === 'file_diff_viewed' &&
+          /^[a-zA-Z0-9_-]{1,100}$/.test(payload.preview_id || '') &&
+          Number.isInteger(payload.changed_file_count) &&
+          payload.changed_file_count > 0 &&
+          ['unified', 'split'].includes(payload.layout)
+        ) {
+          await trackEvent(root, 'file_diff_viewed', {
+            preview_id: payload.preview_id,
+            changed_file_count: payload.changed_file_count,
+            layout: payload.layout,
+          });
         } else return send(response, 400, '', 'application/json');
         return send(response, 204, '');
       }
-      if (url.pathname === '/api/drafts') return send(response, 200, JSON.stringify({ draft: await saveDraft(root, payload) }), 'application/json');
+      if (url.pathname === '/api/drafts')
+        return send(response, 200, JSON.stringify({ draft: await saveDraft(root, payload) }), 'application/json');
       if (url.pathname === '/api/change-branch') {
-        if ((await listJobs(root)).some(job => job.change === payload.change && pendingStatuses.includes(job.status))) throw new Error('Wait for this change’s active request to finish before changing its branch.');
+        if ((await listJobs(root)).some((job) => job.change === payload.change && pendingStatuses.includes(job.status)))
+          throw new Error('Wait for this change’s active request to finish before changing its branch.');
         const branch = await validateBranch(root, payload.branch);
         const confirmed = await confirmChangeBranch(root, payload.change, branch, payload.confirmBranch);
         await saveChangeBranch(root, payload.change, branch, confirmed);
-        return send(response, 200, JSON.stringify({ summary: branch ? `Branch saved. The agent will switch to ${branch} before starting its next request.` : 'Branch preference cleared. Requests will use the current branch.' }), 'application/json');
+        return send(
+          response,
+          200,
+          JSON.stringify({
+            summary: branch
+              ? `Branch saved. The agent will switch to ${branch} before starting its next request.`
+              : 'Branch preference cleared. Requests will use the current branch.',
+          }),
+          'application/json',
+        );
       }
-      if (url.pathname === '/api/startup/skip' && startup) { startup.skip(); return send(response, 200, '{}', 'application/json'); }
+      if (url.pathname === '/api/startup/skip' && startup) {
+        startup.skip();
+        return send(response, 200, '{}', 'application/json');
+      }
       if (url.pathname === '/api/permissions/auto') return send(response, 200, JSON.stringify(permissions.autoAllow()), 'application/json');
       const permissionMatch = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})$/);
-      if (permissionMatch) return send(response, 200, JSON.stringify(await permissions.decide(permissionMatch[1], payload.decision)), 'application/json');
+      if (permissionMatch)
+        return send(response, 200, JSON.stringify(await permissions.decide(permissionMatch[1], payload.decision)), 'application/json');
       const draftResume = url.pathname.match(/^\/api\/drafts\/([a-zA-Z0-9_-]+)\/resume$/);
       if (draftResume) return send(response, 200, JSON.stringify(await resumeDraft(root, draftResume[1])), 'application/json');
       const draftDelete = url.pathname.match(/^\/api\/drafts\/([a-zA-Z0-9_-]+)\/delete$/);
       if (draftDelete) {
-        const result = await deleteDraft(root, draftDelete[1], payload); state.invalidate();
+        const result = await deleteDraft(root, draftDelete[1], payload);
+        state.invalidate();
         return send(response, 200, JSON.stringify(result), 'application/json');
       }
       const requestAction = url.pathname.match(/^\/api\/jobs\/([a-zA-Z0-9_-]+)\/(delete|retry|dismiss)$/);
       if (requestAction) {
-        const result = requestAction[2] === 'dismiss' ? await dismissRequest(root, requestAction[1], payload) : requestAction[2] === 'delete' ? await deleteRequest(root, requestAction[1], payload) : { job: await retryRequest(root, requestAction[1]) };
+        const result =
+          requestAction[2] === 'dismiss'
+            ? await dismissRequest(root, requestAction[1], payload)
+            : requestAction[2] === 'delete'
+              ? await deleteRequest(root, requestAction[1], payload)
+              : { job: await retryRequest(root, requestAction[1]) };
         jobReader.invalidate(requestAction[1]);
         await jobReader.read();
-        broadcast('requests'); broadcast('agent');
+        broadcast('requests');
+        broadcast('agent');
         return send(response, 200, JSON.stringify(result), 'application/json');
       }
       if (['/api/lifecycle/actions', '/api/lifecycle/command'].includes(url.pathname)) {
-        const { job, ...result } = await (url.pathname.endsWith('/command') ? requestCommand(root,payload) : requestLifecycle(root, payload));
+        const { job, ...result } = await (url.pathname.endsWith('/command')
+          ? requestCommand(root, payload)
+          : requestLifecycle(root, payload));
         if (result.refreshed) state.invalidate(payload.change);
-        if (result.finishedPlanning) { state.invalidate(payload.change); broadcast('changed', { change: payload.change }); }
-        return send(response, job ? 201 : 200, JSON.stringify({ ...result, ...(job ? { job: { id: job.id, action: job.action, change: job.change, status: job.status } } : {}) }), 'application/json', { 'HX-Trigger': 'workspace-updated' });
+        if (result.finishedPlanning) {
+          state.invalidate(payload.change);
+          broadcast('changed', { change: payload.change });
+        }
+        return send(
+          response,
+          job ? 201 : 200,
+          JSON.stringify({
+            ...result,
+            ...(job ? { job: { id: job.id, action: job.action, change: job.change, status: job.status } } : {}),
+          }),
+          'application/json',
+          { 'HX-Trigger': 'workspace-updated' },
+        );
       }
       const replyMatch = url.pathname.match(/^\/api\/lifecycle\/jobs\/([a-zA-Z0-9_-]+)\/reply$/);
-      if (replyMatch) return send(response, 200, JSON.stringify(await answerJob(root, replyMatch[1], payload)), 'application/json', { 'HX-Trigger': 'workspace-updated' });
+      if (replyMatch)
+        return send(response, 200, JSON.stringify(await answerJob(root, replyMatch[1], payload)), 'application/json', {
+          'HX-Trigger': 'workspace-updated',
+        });
       const sourceAction = url.pathname.match(/^\/api\/source-preview\/(analyze|patch|model)$/)?.[1];
       if (sourceAction) {
         if (sourceAction === 'analyze') {
@@ -243,87 +482,222 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         }
         const { job } = await directPreview(root, { ...payload, kind: sourceAction });
         const query = new URLSearchParams({ change: job.change, view: 'preview', job: job.id });
-        return send(response, 201, JSON.stringify({ job: { id: job.id, change: job.change, origin: job.origin, status: job.status }, url: `/?${query}` }), 'application/json', { 'HX-Trigger': 'workspace-updated' });
+        return send(
+          response,
+          201,
+          JSON.stringify({ job: { id: job.id, change: job.change, origin: job.origin, status: job.status }, url: `/?${query}` }),
+          'application/json',
+          { 'HX-Trigger': 'workspace-updated' },
+        );
       }
       const reviewMatch = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(comments|update-specs|impact)$/);
       if (reviewMatch) {
         const [, preview, action] = reviewMatch;
         if (action === 'comments') {
           const comment = await addComment(root, preview, payload);
-          if (request.headers.accept?.includes('application/json')) return send(response, 201, JSON.stringify({ comment }), 'application/json');
-          return send(response, 201, '<p class="success-message">Comment saved.</p>', undefined, { 'HX-Trigger': JSON.stringify({ 'review-saved': { preview, file: payload.file }, 'workspace-updated': true }) });
+          if (request.headers.accept?.includes('application/json'))
+            return send(response, 201, JSON.stringify({ comment }), 'application/json');
+          return send(response, 201, '<p class="success-message">Comment saved.</p>', undefined, {
+            'HX-Trigger': JSON.stringify({ 'review-saved': { preview, file: payload.file }, 'workspace-updated': true }),
+          });
         }
         if (action === 'impact') {
           await enqueue(root, { action: 'impact', reviewPreview: preview, reviewFile: payload.file });
-          return send(response, 201, '', undefined, { 'HX-Trigger': JSON.stringify({ 'spequi-toast': { message: 'Impact analysis queued for your attached agent.' }, 'workspace-updated': true }) });
+          return send(response, 201, '', undefined, {
+            'HX-Trigger': JSON.stringify({
+              'spequi-toast': { message: 'Impact analysis queued for your attached agent.' },
+              'workspace-updated': true,
+            }),
+          });
         }
         const snapshot = await exportFeedback(root, preview);
         const update = await enqueue(root, { action: 'update-specs', reviewPreview: preview, feedbackId: snapshot.id });
-        if (request.headers.accept?.includes('application/json')) return send(response, 201, JSON.stringify({ feedback: { id: snapshot.id, preview, count: snapshot.count }, update: { id: update.id, change: update.change, status: update.status, reviewPreview: update.reviewPreview, feedbackId: update.feedbackId } }), 'application/json');
-        return send(response, 201, '', undefined, { 'HX-Trigger': JSON.stringify({ 'spequi-toast': { message: 'Spec update queued for your attached agent.' }, 'workspace-updated': true }) });
+        if (request.headers.accept?.includes('application/json'))
+          return send(
+            response,
+            201,
+            JSON.stringify({
+              feedback: { id: snapshot.id, preview, count: snapshot.count },
+              update: {
+                id: update.id,
+                change: update.change,
+                status: update.status,
+                reviewPreview: update.reviewPreview,
+                feedbackId: update.feedbackId,
+              },
+            }),
+            'application/json',
+          );
+        return send(response, 201, '', undefined, {
+          'HX-Trigger': JSON.stringify({
+            'spequi-toast': { message: 'Spec update queued for your attached agent.' },
+            'workspace-updated': true,
+          }),
+        });
       }
       const deleteMatch = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/comments\/([a-zA-Z0-9_-]+)\/delete$/);
       if (deleteMatch) {
         const deleted = await deleteComment(root, deleteMatch[1], deleteMatch[2]);
-        if (request.headers.accept?.includes('application/json')) return send(response, 200, JSON.stringify({ deleted }), 'application/json');
+        if (request.headers.accept?.includes('application/json'))
+          return send(response, 200, JSON.stringify({ deleted }), 'application/json');
         return send(response, 200, '<p class="success-message">Comment removed.</p>', undefined, { 'HX-Trigger': 'workspace-updated' });
       }
       if (url.pathname === '/api/jobs') {
         const job = await enqueue(root, payload);
-        if (request.headers.accept?.includes('application/json')) return send(response, 201, JSON.stringify({ job: { id: job.id, action: job.action, change: job.change, status: job.status } }), 'application/json');
-        return send(response, 201, '', undefined, { 'HX-Trigger': JSON.stringify({ 'spequi-toast': { message: `${job.action === 'preview' ? 'Preview' : 'Workflow'} queued. Your agent will pick it up.` }, 'workspace-updated': true }) });
+        if (request.headers.accept?.includes('application/json'))
+          return send(
+            response,
+            201,
+            JSON.stringify({ job: { id: job.id, action: job.action, change: job.change, status: job.status } }),
+            'application/json',
+          );
+        return send(response, 201, '', undefined, {
+          'HX-Trigger': JSON.stringify({
+            'spequi-toast': { message: `${job.action === 'preview' ? 'Preview' : 'Workflow'} queued. Your agent will pick it up.` },
+            'workspace-updated': true,
+          }),
+        });
       }
       const cancelMatch = url.pathname.match(/^\/api\/jobs\/([a-zA-Z0-9_-]+)\/cancel$/);
       if (cancelMatch) {
         await updateJob(root, cancelMatch[1], null, 'cancel', 'Cancelled in viewer');
         jobReader.invalidate(cancelMatch[1]);
         await jobReader.read();
-        broadcast('requests'); broadcast('agent');
-        return send(response, 200, request.headers.accept?.includes('application/json') ? JSON.stringify({ cancelled: true }) : '<p>Request cancelled.</p>', request.headers.accept?.includes('application/json') ? 'application/json' : undefined, { 'HX-Trigger': 'workspace-updated' });
+        broadcast('requests');
+        broadcast('agent');
+        return send(
+          response,
+          200,
+          request.headers.accept?.includes('application/json') ? JSON.stringify({ cancelled: true }) : '<p>Request cancelled.</p>',
+          request.headers.accept?.includes('application/json') ? 'application/json' : undefined,
+          { 'HX-Trigger': 'workspace-updated' },
+        );
       }
       const applyMatch = url.pathname.match(/^\/api\/previews\/([a-zA-Z0-9_-]+)\/apply$/);
       if (applyMatch) {
         const job = await getJob(root, applyMatch[1]);
-        const selected = (await inventory(root)).changes.find(change => change.id === job.change && !change.archived);
+        const selected = (await inventory(root)).changes.find((change) => change.id === job.change && !change.archived);
         if (!selected) throw new Error('Only active changes can apply implementation previews.');
-        if ((await listJobs(root)).some(item => item.change === job.change && pendingStatuses.includes(item.status))) throw new Error('Wait for the current request to finish before applying.');
-        if (await previewPlanChanged(root, selected, job, await previewResult(root, job.id))) throw new Error('The spec changed. Generate a fresh code preview before applying.');
+        if ((await listJobs(root)).some((item) => item.change === job.change && pendingStatuses.includes(item.status)))
+          throw new Error('Wait for the current request to finish before applying.');
+        if (await previewPlanChanged(root, selected, job, await previewResult(root, job.id)))
+          throw new Error('The spec changed. Generate a fresh code preview before applying.');
         await applyPreview(root, applyMatch[1]);
-        return send(response, 200, '<p class="success-message">Code changes applied to your project. <a href="/?change=' + encodeURIComponent(job.change) + '&amp;view=workflow">Continue to validation</a></p>', undefined, { 'HX-Trigger': 'workspace-updated' });
+        return send(
+          response,
+          200,
+          '<p class="success-message">Code changes applied to your project. <a href="/?change=' +
+            encodeURIComponent(job.change) +
+            '&amp;view=workflow">Continue to validation</a></p>',
+          undefined,
+          { 'HX-Trigger': 'workspace-updated' },
+        );
       }
       return send(response, 404, 'Action not found');
     } catch (error) {
       if (!response.headersSent) {
-        if (request.headers.accept?.includes('application/json')) send(response, 400, JSON.stringify({ error: error.message, ...(error.code ? { code: error.code } : {}) }), 'application/json');
+        if (request.headers.accept?.includes('application/json'))
+          send(response, 400, JSON.stringify({ error: error.message, ...(error.code ? { code: error.code } : {}) }), 'application/json');
         else send(response, 400, `<p class="error-message">${escape(error.message)}</p>`);
-      }
-      else response.end();
+      } else response.end();
     }
   });
   server.requestTimeout = 15000;
-  try { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(selectedPort, '127.0.0.1', resolve); }); }
-  catch (error) { state.close(); jobReader.close(); await releaseServer(); throw error; }
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(selectedPort, '127.0.0.1', resolve);
+    });
+  } catch (error) {
+    state.close();
+    jobReader.close();
+    await releaseServer();
+    throw error;
+  }
   origin = `http://127.0.0.1:${server.address().port}`;
-  if (loader) { startup = createStartup(root, { origin, load: () => state.data() }); startup.read(); }
-  try { await writeJSON(runtime(root, 'server.json'), { protocol: 1, origin, root, pid: process.pid, token: agentToken, version: viewerVersion }); }
-  catch (error) { state.close(); jobReader.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await releaseServer(); throw error; }
+  if (loader) {
+    startup = createStartup(root, { origin, load: () => state.data() });
+    startup.read();
+  }
+  try {
+    await writeJSON(runtime(root, 'server.json'), {
+      protocol: 1,
+      origin,
+      root,
+      pid: process.pid,
+      token: agentToken,
+      version: viewerVersion,
+    });
+  } catch (error) {
+    state.close();
+    jobReader.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    await releaseServer();
+    throw error;
+  }
   wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   server.on('upgrade', (request, socket, head) => {
     const allowedOrigins = [origin, `http://localhost:${server.address().port}`];
-    if (request.url !== '/live' || !allowedOrigins.includes(request.headers.origin) || ![new URL(origin).host, `localhost:${server.address().port}`].includes(request.headers.host)) { socket.destroy(); return; }
-    wss.handleUpgrade(request, socket, head, connection => { connection.on('error', () => {}); connection.on('close', () => permissions.disconnected()); connection.send(JSON.stringify({ type: 'connected' })); });
+    if (
+      request.url !== '/live' ||
+      !allowedOrigins.includes(request.headers.origin) ||
+      ![new URL(origin).host, `localhost:${server.address().port}`].includes(request.headers.host)
+    ) {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (connection) => {
+      connection.on('error', () => {});
+      connection.on('close', () => permissions.disconnected());
+      connection.send(JSON.stringify({ type: 'connected' }));
+    });
   });
-  broadcast = (type, detail = {}) => { for (const client of wss.clients) if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ type, ...detail })); };
-  let timer, requestTimer, changeScope, globalChange = false;
-  const watcher = chokidar.watch([path.join(root, 'openspec'), runtime(root, 'jobs'), runtime(root, 'drafts'), runtime(root, 'agent.json'), runtime(root, 'agent-session.json'), runtime(root, 'previews'), runtime(root, 'reviews'), runtime(root, 'analyses'), runtime(root, 'validation'), runtime(root, 'studio')], { usePolling: process.platform === 'win32', interval: 500, ignoreInitial: true, ignored: file => isPreviewSnapshotPath(file) || file.endsWith('.tmp') || file.endsWith('.lock') || file.endsWith('.recovery'), depth: 12, awaitWriteFinish: { stabilityThreshold: 120, pollInterval: 50 } });
+  broadcast = (type, detail = {}) => {
+    for (const client of wss.clients) if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ type, ...detail }));
+  };
+  let timer,
+    requestTimer,
+    changeScope,
+    globalChange = false;
+  const watcher = chokidar.watch(
+    [
+      path.join(root, 'openspec'),
+      runtime(root, 'jobs'),
+      runtime(root, 'drafts'),
+      runtime(root, 'agent.json'),
+      runtime(root, 'agent-session.json'),
+      runtime(root, 'previews'),
+      runtime(root, 'reviews'),
+      runtime(root, 'analyses'),
+      runtime(root, 'validation'),
+      runtime(root, 'studio'),
+    ],
+    {
+      usePolling: process.platform === 'win32',
+      interval: 500,
+      ignoreInitial: true,
+      ignored: (file) => isPreviewSnapshotPath(file) || file.endsWith('.tmp') || file.endsWith('.lock') || file.endsWith('.recovery'),
+      depth: 12,
+      awaitWriteFinish: { stabilityThreshold: 120, pollInterval: 50 },
+    },
+  );
   watcher.on('all', (_event, watched) => {
-    if ([runtime(root, 'agent.json'), runtime(root, 'agent-session.json')].includes(watched)) { broadcast('agent'); return; }
+    if ([runtime(root, 'agent.json'), runtime(root, 'agent-session.json')].includes(watched)) {
+      broadcast('agent');
+      return;
+    }
     if (watched.startsWith(runtime(root, 'jobs') + path.sep)) {
       const id = path.basename(watched).match(/^([a-zA-Z0-9_-]+)\.json$/)?.[1];
       if (id) jobReader.invalidate(id);
-      clearTimeout(requestTimer); requestTimer = setTimeout(() => broadcast('requests'), 150); return;
+      clearTimeout(requestTimer);
+      requestTimer = setTimeout(() => broadcast('requests'), 150);
+      return;
     }
-    if (watched === runtime(root, 'drafts') || watched.startsWith(runtime(root, 'drafts') + path.sep)) { broadcast('requests'); return; }
+    if (watched === runtime(root, 'drafts') || watched.startsWith(runtime(root, 'drafts') + path.sep)) {
+      broadcast('requests');
+      return;
+    }
     if (watched === runtime(root, 'studio') || watched.startsWith(runtime(root, 'studio') + path.sep)) return;
     let scope;
     if (watched.startsWith(path.join(root, 'openspec') + path.sep)) {
@@ -331,20 +705,42 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       scope = relative[0] === 'changes' && relative[1] !== 'archive' ? relative[1] : undefined;
       state.invalidate(scope);
     }
-    if (!scope || changeScope && changeScope !== scope) globalChange = true;
+    if (!scope || (changeScope && changeScope !== scope)) globalChange = true;
     changeScope = scope;
-    clearTimeout(timer); timer = setTimeout(() => { broadcast('changed', globalChange ? {} : { change: changeScope }); changeScope = undefined; globalChange = false; }, 200);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      broadcast('changed', globalChange ? {} : { change: changeScope });
+      changeScope = undefined;
+      globalChange = false;
+    }, 200);
   });
-  watcher.on('error', error => { if (!quiet) process.stderr.write(`File watching: ${error.message}\n`); });
+  watcher.on('error', (error) => {
+    if (!quiet) process.stderr.write(`File watching: ${error.message}\n`);
+  });
   const interval = setInterval(() => broadcast('heartbeat'), 15000);
   interval.unref();
-  if (!quiet) process.stdout.write(`\n  spequi\n  ${origin}\n  Project: ${root}\n\n  Attach the spequi skill in your agent to handle workflows.\n  Press Ctrl+C to stop.\n\n`);
-  void versionCheck.then(info => { if (info.available && !quiet) process.stdout.write(`  Spequi ${info.latest} is available (running ${info.current}). Run /spequi update in your agent when idle.\n`); });
+  if (!quiet)
+    process.stdout.write(
+      `\n  spequi\n  ${origin}\n  Project: ${root}\n\n  Attach the spequi skill in your agent to handle workflows.\n  Press Ctrl+C to stop.\n\n`,
+    );
+  void versionCheck.then((info) => {
+    if (info.available && !quiet)
+      process.stdout.write(`  Spequi ${info.latest} is available (running ${info.current}). Run /spequi update in your agent when idle.\n`);
+  });
   const close = async () => {
     if (closed) return;
-    closed = true; permissions.close(); state.close(); jobReader.close(); clearInterval(interval); clearTimeout(timer); clearTimeout(requestTimer);
-    await watcher.close(); for (const client of wss.clients) client.terminate(); await new Promise(resolve => wss.close(resolve));
-    server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+    closed = true;
+    permissions.close();
+    state.close();
+    jobReader.close();
+    clearInterval(interval);
+    clearTimeout(timer);
+    clearTimeout(requestTimer);
+    await watcher.close();
+    for (const client of wss.clients) client.terminate();
+    await new Promise((resolve) => wss.close(resolve));
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
     if ((await readJSON(runtime(root, 'server.json')))?.token === agentToken) await fs.rm(runtime(root, 'server.json'), { force: true });
     await releaseServer();
   };

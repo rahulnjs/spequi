@@ -28,6 +28,10 @@ npm pack --dry-run
 npm publish --dry-run
 ```
 
+## Views, styles and formatting
+
+Views are split by screen in `src/*-view.mjs`. Styles load in this order: `app.css`, `requests.css`, `diff.css`, `review.css`, `studio.css`, `new-spec.css`, `plan-push.css`, `workflow.css`, `session.css`; keep the order, since later rules win. Format JavaScript and CSS with `npx prettier@3 --write "public/*.{js,css}" "src/*.mjs" "bin/*.mjs"` (settings in `.prettierrc.json`).
+
 There is no build step. `package.json` `files` limits the npm archive to runtime code and assets, the portable skill,
 the launcher template, package metadata, README and license. Publication runs syntax checks first.
 

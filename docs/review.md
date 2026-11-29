@@ -2,6 +2,8 @@
 
 Open an active change to examine its **Proposal**, **Specs**, **Design**, **Tasks** and **Files**. Finished planning stays in Review when reopening documents.
 
+In the left panel, changes waiting for your answer come first, and changes with every task checked fold under **Completed**.
+
 ## Documents
 
 Planning documents support rendered Markdown, source view, and inline review comments, including during new-spec planning. Main specifications use a focused document reader, without change-only Planning status, artifact counts or Files changed controls.

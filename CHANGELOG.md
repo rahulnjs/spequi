@@ -1,17 +1,22 @@
 # Changelog
 
-
 ## Unreleased
 
-- Completed changes fold into their own sidebar group; changes waiting on you come first.
-- New spec suggests the change name from your idea.
-- The browser tab title counts waiting questions and permission requests.
-- Redesign the startup screen as a short spec that checks itself off, with a footer of tips.
-- A finished plan opens on Tasks with a **Review** button; the push screen is simpler, with an icon button to generate the commit message.
-- Redesign the planning screen: one live card with the agent’s one-line summary, timer, inline questions, recent updates and an expandable request.
-- `/spequi` opens the browser right away on a startup page showing each step until the agent is ready (`start --open`).
-- Answer Claude Code, Codex and GigaCode permission prompts in the workspace (**Allow once**, **Always allow**, **Deny**, or confirmed 5-minute auto-allow). `init` installs the hooks.
+## 0.1.11 — 2026-11-29
+
+- Answer Claude Code, Codex and GigaCode permission prompts in the workspace: **Allow once**, **Always allow**, **Deny**, or a confirmed 5-minute auto-allow. `init` installs the hooks; restart your agent afterwards, and trust the hook with `/hooks` in Codex.
+- `/spequi` opens the browser right away on a startup page that checks off each step until the agent is ready (`start --open`).
+- Redesign the planning screen: one live card with the agent’s one-line update, timer, inline questions, recent updates and your expandable request.
+- A finished plan opens on Tasks with a **Review** button. The push screen is simpler, with an icon button to generate the commit message.
 - Attach files and paste images in **New spec > What should change?**; references are saved with the draft and sent to the agent.
+- Suggest the change name from your idea.
+- Fold completed changes into their own sidebar group; changes waiting for an answer come first.
+- Count waiting questions and permission requests in the browser tab title.
+- Keep the document comment button clear of the Build panel edge.
+- Split styles and views by screen and format the source.
+
+## 0.1.3 – 0.1.10
+
 - Keep planning revisions within planning scope, including commands quoted in user feedback.
 - Add inline planning comments and reuse snapshot-based review feedback before Finish planning.
 - Remove file change summaries and linked-spec overview bars; collapse spec context by default.

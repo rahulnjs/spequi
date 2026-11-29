@@ -1,6 +1,6 @@
 {
   "name": "spequi",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Local web UI for OpenSpec: plan specs with your coding agent, review spec-linked diffs, apply only what you approve.",
   "keywords": [
     "openspec",
@@ -39,6 +39,11 @@
     "public/review.js",
     "public/workflow.js",
     "public/studio.css",
+    "public/requests.css",
+    "public/new-spec.css",
+    "public/plan-push.css",
+    "public/workflow.css",
+    "public/session.css",
     "public/studio.js",
     "skills/",
     "templates/",
@@ -55,7 +60,7 @@
   "scripts": {
     "prepublishOnly": "npm run check",
     "start": "node bin/spequi.mjs start",
-    "check": "node --check bin/spequi.mjs && node --check src/server.mjs && node --check src/project.mjs && node --check src/openspec-cli.mjs && node --check src/spec-context.mjs && node --check src/spec-context-view.mjs && node --check templates/cli.mjs && node --check public/app.js && node --check public/review.js && node --check public/workflow.js && node --check public/studio.js && node --check src/studio-view.mjs && node --check src/studio-plans.mjs && node --check src/studio-documents.mjs && node --check src/creation-view.mjs && node --check src/commands.mjs && node --check src/agent-session.mjs && node --check public/session.js && node --check src/files.mjs && node --check src/jobs.mjs && node --check src/drafts.mjs && node --check src/requests.mjs && node --check src/agent-client.mjs && node --check src/workspace-state.mjs && node --check public/requests.js && node --check src/permissions.mjs && node --check public/permissions.js && node --check src/startup.mjs && node --check public/startup.js",
+    "check": "node --check bin/spequi.mjs && node --check src/server.mjs && node --check src/project.mjs && node --check src/openspec-cli.mjs && node --check src/spec-context.mjs && node --check src/spec-context-view.mjs && node --check templates/cli.mjs && node --check public/app.js && node --check public/review.js && node --check public/workflow.js && node --check public/studio.js && node --check src/studio-view.mjs && node --check src/studio-plans.mjs && node --check src/studio-documents.mjs && node --check src/creation-view.mjs && node --check src/commands.mjs && node --check src/agent-session.mjs && node --check public/session.js && node --check src/files.mjs && node --check src/jobs.mjs && node --check src/drafts.mjs && node --check src/requests.mjs && node --check src/agent-client.mjs && node --check src/workspace-state.mjs && node --check public/requests.js && node --check src/permissions.mjs && node --check public/permissions.js && node --check src/startup.mjs && node --check public/startup.js && node --check public/permissions.js && node --check src/icons.mjs && node --check src/conversation-view.mjs && node --check src/workflow-view.mjs",
     "test": "node --test test/*.test.mjs",
     "check:package": "node scripts/check-package.mjs",
     "smoke:package": "node scripts/smoke-package.mjs",

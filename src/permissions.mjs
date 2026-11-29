@@ -18,12 +18,20 @@ function ruleKey(tool, input) {
 
 export function createPermissions(root, { changed, watching, waitMs = 290000, autoMs = 300000, graceMs = 5000 }) {
   const pending = new Map();
-  let sessions = [], autoUntil = 0;
+  let sessions = [],
+    autoUntil = 0;
   // Kept outside the project so an agent editing project files cannot grant itself access.
   // shortcut: no rule management UI; delete this file to reset, add a UI when users need to revoke single rules.
-  const rulesFile = path.join(os.homedir(), '.spequi', 'permissions', `${createHash('sha256').update(root).digest('hex').slice(0, 24)}.json`);
+  const rulesFile = path.join(
+    os.homedir(),
+    '.spequi',
+    'permissions',
+    `${createHash('sha256').update(root).digest('hex').slice(0, 24)}.json`,
+  );
   return {
-    attach(ids) { sessions = ids.filter(id => typeof id === 'string' && id); },
+    attach(ids) {
+      sessions = ids.filter((id) => typeof id === 'string' && id);
+    },
     list: () => [...pending.values()].map(({ finish, rule, ...item }) => item),
     // Resolving with {} means "no decision": the CLI shows its normal prompt.
     async request({ session, tool, input }, response) {
@@ -33,12 +41,15 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
       if (!watching()) return {};
       if (Date.now() < autoUntil) return { behavior: 'allow' };
       const state = await readJSON(runtime(root, 'agent.json'));
-      return new Promise(resolve => {
+      return new Promise((resolve) => {
         const id = randomUUID();
-        const finish = result => {
+        const finish = (result) => {
           if (!pending.delete(id)) return;
-          clearTimeout(timeout); clearInterval(alive); response.off('close', abandon);
-          changed(); resolve(result);
+          clearTimeout(timeout);
+          clearInterval(alive);
+          response.off('close', abandon);
+          changed();
+          resolve(result);
         };
         const abandon = () => finish({});
         const timeout = setTimeout(abandon, waitMs);
@@ -55,7 +66,10 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
       if (!['allow', 'always', 'deny'].includes(decision)) throw new Error('Choose allow, always allow, or deny');
       const item = pending.get(id);
       if (!item) throw new Error('This permission request is no longer waiting. Check your CLI.');
-      if (decision === 'always') await withLock(`${rulesFile}.lock`, async () => writeJSON(rulesFile, [...new Set([...await readJSON(rulesFile, []), item.rule])]));
+      if (decision === 'always')
+        await withLock(`${rulesFile}.lock`, async () =>
+          writeJSON(rulesFile, [...new Set([...(await readJSON(rulesFile, [])), item.rule])]),
+        );
       item.finish(decision === 'deny' ? { behavior: 'deny', message: 'Denied in Spequi.' } : { behavior: 'allow' });
       return { decided: true };
     },
@@ -66,7 +80,13 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
       return { until: autoUntil };
     },
     // Closing every tab ends auto-allow; the grace period lets a page reload keep it.
-    disconnected() { setTimeout(() => { if (!watching()) autoUntil = 0; }, graceMs).unref(); },
-    close() { for (const item of [...pending.values()]) item.finish({}); }
+    disconnected() {
+      setTimeout(() => {
+        if (!watching()) autoUntil = 0;
+      }, graceMs).unref();
+    },
+    close() {
+      for (const item of [...pending.values()]) item.finish({});
+    },
   };
 }

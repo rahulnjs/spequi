@@ -2,12 +2,16 @@
 
 ## Start a spec from an idea
 
-Choose **New spec** in the left panel. Describe the idea and give it an unused lowercase change name, and optionally a Git branch name, then pick:
+Choose **New spec** in the left panel. Describe the idea, attaching files or pasting images if useful. Spequi suggests a lowercase change name from your words until you type one; it must be unused. Optionally name a Git branch, then pick:
 
 - **Start with the next artifact** (default), or
 - **Generate the full plan** to create proposal, specs, design and tasks only (following the project schema). It never invokes an apply workflow or changes application code.
 
-Continue queues one planning request for the attached agent. Its questions stay in the app, replies survive reloads,
+Continue queues one planning request for the attached agent. Its screen shows one live card: the agent’s latest update,
+its connection state, a timer, recent updates and your request, which expands to the full text and attachments.
+Questions appear there with their options, including a question from another request that is blocking yours. If the agent goes quiet, the card says so and offers **End request**.
+
+Questions stay in the app, replies survive reloads,
 and the generated change opens in its draft workspace when the request completes. Partial plans offer the next
 schema-ready artifact. Planning never starts implementation automatically.
 
@@ -49,9 +53,13 @@ Compact command labels, such as `/opsx-sync`, sit beside the step headings. Hove
 
 ### Save the plan to Git
 
-After all planning artifacts are generated, Build opens Tasks. **Review** opens **Push spec files** in the main canvas, with file review, the editable commit message and **Finish planning**. The conversation stays on the right. You can save the generated files there before choosing **Finish planning**. The same form stays available under **Workflow > Prepare the plan**. Review the branch and changed planning-file list, then write a commit message or choose **Generate with agent**. The same attached agent reads only the reviewed planning changes and returns a message you can edit; it does not commit, push or modify files. The separate in-app **Commit & push** confirmation reviews the branch, message and file list before publishing. It uses the workspace styling rather than a browser alert.
+After all planning artifacts are generated, Build opens **Tasks**. Choose **Review** to open **Push spec files**, with the file list, commit message and **Finish planning**; **Back to tasks** returns. The same form is available under **Workflow > Prepare the plan**.
 
-Only Markdown planning documents and `.openspec.yaml` under this change enter the commit. Unrelated staged edits remain staged. Normal Git hooks still run. Pushing publishes the branch’s earlier commits too, to the same branch name at the automatically selected push destination; it never force-pushes. If the commit succeeds but push fails, it stays locally and can be pushed after fixing authentication or remote access in the CLI. When nothing needs committing, the action becomes **Push spec files**. Resolve active agent requests first; a changed branch, plan, staging state or remote requires refreshing the review.
+Write a commit message, or use the **Generate with agent** icon beside it. The attached agent reads only the reviewed planning changes and returns a message you can edit; it does not commit, push or modify files. **Commit & push** opens an in-app confirmation with the branch, message and file list. A changed plan invalidates a generated suggestion.
+
+Only Markdown planning documents and `.openspec.yaml` under this change enter the commit. Unrelated staged edits remain staged. Normal Git hooks still run. Pushing publishes the branch’s earlier commits too, to the same branch name; it never force-pushes. The destination follows the branch’s push configuration, the repository’s push default, or its existing default connection, and is shown beside the button. If Git has no clear destination, configure it in the CLI first.
+
+If the commit succeeds but push fails, it stays locally and can be pushed after fixing authentication or remote access in the CLI. When nothing needs committing, the button reads **Push**. If Git ignores any selected spec files, they are marked and pushing and message generation are disabled; Spequi does not override ignore rules. Resolve active agent requests first; a changed branch, plan, staging state or remote requires refreshing the review.
 
 Status, task readiness and strict validation use the installed `openspec` CLI locally, with no agent required.
 Missing or incompatible CLI capabilities disable those actions with an explanation. Checked task boxes alone do not
@@ -100,7 +108,7 @@ An optional branch name on a new spec applies before the first agent request, in
 
 ## Native tool and file permissions
 
-Questions sent through Spequi’s agent protocol can be answered in the Agent panel or Requests inbox. Permission prompts raised by the coding agent itself, such as approving a shell command or a file edit, remain in that agent’s CLI or host. The current skill connection cannot intercept these prompts across all agents. If progress pauses, check that coding session for an approval. Spequi’s **Apply changes** confirmation is separate from the agent’s own permissions.
+Questions sent through Spequi’s agent protocol are answered on the planning screen, in the Agent panel or in the Requests inbox. Permission prompts raised by Claude Code, Codex or GigaCode, such as approving a shell command or a file edit, appear as a card in the workspace for the attached session. See [Permission prompts](security.md#permission-prompts). Other hosts keep them in their CLI. Spequi’s **Apply changes** confirmation is separate from the agent’s own permissions.
 
 ## Planning history
 
@@ -115,9 +123,3 @@ Verification is read-only and does not run tests or builds. The agent writes a M
 ## Runtime updates
 
 Run `/spequi update` in the host coding agent to refresh Spequi itself. This is different from the browser composer's `/update`, which revises planning documents. Startup checks show a version notice only; no automatic update occurs. Resolve active requests before updating, stop the project server, update, reload the skill from disk and restart/reattach. Queued work and project state are retained.
-
-The destination follows the branch’s push configuration, the repository’s push default, or its existing default connection. No destination selector is shown. If Git has no clear destination, configure it in the CLI first. A changed plan invalidates an agent-generated suggestion; generate a fresh message after reviewing the new files.
-
-The push stage lists the generated documents immediately. Open a document row to review it, then return through **Review**. The **Generate with agent** icon sits beside the commit message, and the branch and push destination appear beside the push button.
-
-If Git ignores any selected spec files, the stage identifies them and disables pushing and message generation. Adjust the ignore rules in the CLI and refresh; Spequi does not override those rules or silently push existing commits instead.

@@ -7,20 +7,52 @@ import { captureSpecLinks } from './spec-context.mjs';
 import { walk, within, runtime, safeID, exists, writeJSON, readJSON, withLock } from './files.mjs';
 import { trackDiffFailure } from './analytics.mjs';
 
-const ignoredDirs = new Set(['.git', '.spequi', '.openspec-ui', '.change-viewer', 'node_modules', 'dist', 'build', '.next', '.nuxt', '.cache', '.turbo', 'coverage', '.venv', 'venv', '__pycache__', '.impeccable']);
+const ignoredDirs = new Set([
+  '.git',
+  '.spequi',
+  '.openspec-ui',
+  '.change-viewer',
+  'node_modules',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.cache',
+  '.turbo',
+  'coverage',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.impeccable',
+]);
 export function eligible(relative) {
   const parts = relative.split('/');
-  return !parts.some(part => ignoredDirs.has(part) || /^\.env(?:\.|$)/.test(part) || /\.(pem|key|p12|pfx|tgz)$/i.test(part) || /^(id_rsa|id_ed25519|credentials(?:\.json)?|\.npmrc|\.netrc|\.DS_Store)$/.test(part));
+  return !parts.some(
+    (part) =>
+      ignoredDirs.has(part) ||
+      /^\.env(?:\.|$)/.test(part) ||
+      /\.(pem|key|p12|pfx|tgz)$/i.test(part) ||
+      /^(id_rsa|id_ed25519|credentials(?:\.json)?|\.npmrc|\.netrc|\.DS_Store)$/.test(part),
+  );
 }
-export const implementationPath = file => !file.startsWith('openspec/') && path.posix.basename(file) !== 'apply-instr.json';
-const taskStates = text => text.replace(/^(\s*[-*]\s+\[)[ xX](\])/gm, '$1 $2');
+export const implementationPath = (file) => !file.startsWith('openspec/') && path.posix.basename(file) !== 'apply-instr.json';
+const taskStates = (text) => text.replace(/^(\s*[-*]\s+\[)[ xX](\])/gm, '$1 $2');
 function taskUpdate(file, before, after, change) {
-  return file === `openspec/changes/${change}/tasks.md` && before && after && !before.includes(0) && !after.includes(0) && taskStates(before.toString('utf8')) === taskStates(after.toString('utf8'));
+  return (
+    file === `openspec/changes/${change}/tasks.md` &&
+    before &&
+    after &&
+    !before.includes(0) &&
+    !after.includes(0) &&
+    taskStates(before.toString('utf8')) === taskStates(after.toString('utf8'))
+  );
 }
-const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+const hash = (buffer) => createHash('sha256').update(buffer).digest('hex');
 const basePath = (root, id) => runtime(root, 'previews', safeID(id));
 export async function createPreview(root, id) {
-  const dir = basePath(root, id), baseline = path.join(dir, 'baseline'), work = path.join(dir, 'work');
+  const dir = basePath(root, id),
+    baseline = path.join(dir, 'baseline'),
+    work = path.join(dir, 'work');
   await fs.mkdir(baseline, { recursive: true });
   await fs.mkdir(work, { recursive: true });
   const files = await walk(root, { filter: eligible });
@@ -30,36 +62,70 @@ export async function createPreview(root, id) {
     const source = await within(root, relative);
     const stat = await fs.stat(source);
     total += stat.size;
-    if (stat.size > 10 * 1024 * 1024 || total > 150 * 1024 * 1024) throw new Error('Snapshot exceeds 10 MB per file or 150 MB total; use a smaller project');
+    if (stat.size > 10 * 1024 * 1024 || total > 150 * 1024 * 1024)
+      throw new Error('Snapshot exceeds 10 MB per file or 150 MB total; use a smaller project');
     const content = await fs.readFile(source);
     manifest[relative] = { hash: hash(content), mode: stat.mode & 0o777 };
-    for (const dest of [baseline, work]) { const file = await within(dest, relative); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, content, { mode: stat.mode & 0o777 }); }
+    for (const dest of [baseline, work]) {
+      const file = await within(dest, relative);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, content, { mode: stat.mode & 0o777 });
+    }
   }
   await writeJSON(path.join(dir, 'manifest.json'), manifest);
   return work;
 }
-async function getBuffer(root, file) { const absolute = await within(root, file); return await exists(absolute) ? fs.readFile(absolute) : null; }
+async function getBuffer(root, file) {
+  const absolute = await within(root, file);
+  return (await exists(absolute)) ? fs.readFile(absolute) : null;
+}
 export async function freezePreview(root, id, { change } = {}) {
-  const dir = basePath(root, id), baseline = path.join(dir, 'baseline'), work = path.join(dir, 'work'), proposed = path.join(dir, 'proposed');
+  const dir = basePath(root, id),
+    baseline = path.join(dir, 'baseline'),
+    work = path.join(dir, 'work'),
+    proposed = path.join(dir, 'proposed');
   if (await exists(path.join(dir, 'result.json'))) throw new Error('This preview is already frozen');
   const manifest = await readJSON(path.join(dir, 'manifest.json'));
   if (!manifest) throw new Error('Preview baseline is missing');
-  const files = new Set([...Object.keys(manifest), ...await walk(work, { filter: eligible })]);
-  const changes = [], taskUpdates = [], unsupported = [];
+  const files = new Set([...Object.keys(manifest), ...(await walk(work, { filter: eligible }))]);
+  const changes = [],
+    taskUpdates = [],
+    unsupported = [];
   await fs.mkdir(proposed, { recursive: true });
   for (const file of [...files].sort()) {
-    const before = await getBuffer(baseline, file), after = await getBuffer(work, file);
+    const before = await getBuffer(baseline, file),
+      after = await getBuffer(work, file);
     if ((before && after && before.equals(after)) || (!before && !after)) continue;
     const tracking = !implementationPath(file);
     if (tracking && !taskUpdate(file, before, after, change)) {
-      if (change && file === `openspec/changes/${change}/tasks.md`) throw new Error('Task updates must only change checkbox states. Preserve tasks.md wording, order and line endings in the isolated copy, then finish again.');
+      if (change && file === `openspec/changes/${change}/tasks.md`)
+        throw new Error(
+          'Task updates must only change checkbox states. Preserve tasks.md wording, order and line endings in the isolated copy, then finish again.',
+        );
       continue;
     }
-    if (after?.length > 2 * 1024 * 1024 || before?.length > 2 * 1024 * 1024 || before?.includes(0) || after?.includes(0)) { unsupported.push(file); continue; }
-    if (after) { const target = await within(proposed, file); await fs.mkdir(path.dirname(target), { recursive: true }); await fs.writeFile(target, after, { mode: (await fs.stat(await within(work, file))).mode & 0o777 }); }
-    const oldText = before?.toString('utf8') || '', newText = after?.toString('utf8') || '';
+    if (after?.length > 2 * 1024 * 1024 || before?.length > 2 * 1024 * 1024 || before?.includes(0) || after?.includes(0)) {
+      unsupported.push(file);
+      continue;
+    }
+    if (after) {
+      const target = await within(proposed, file);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, after, { mode: (await fs.stat(await within(work, file))).mode & 0o777 });
+    }
+    const oldText = before?.toString('utf8') || '',
+      newText = after?.toString('utf8') || '';
     const lines = compareLines(oldText, newText);
-    (tracking ? taskUpdates : changes).push({ file, type: !before ? 'added' : !after ? 'deleted' : 'modified', beforeHash: before ? hash(before) : null, afterHash: after ? hash(after) : null, lineEndings: { before: lineEndingStyle(oldText), after: lineEndingStyle(newText) }, additions: lines.filter(part => part.added).reduce((sum, part) => sum + part.count, 0), deletions: lines.filter(part => part.removed).reduce((sum, part) => sum + part.count, 0), patch: createTwoFilesPatch(before ? `a/${file}` : '/dev/null', after ? `b/${file}` : '/dev/null', oldText, newText) });
+    (tracking ? taskUpdates : changes).push({
+      file,
+      type: !before ? 'added' : !after ? 'deleted' : 'modified',
+      beforeHash: before ? hash(before) : null,
+      afterHash: after ? hash(after) : null,
+      lineEndings: { before: lineEndingStyle(oldText), after: lineEndingStyle(newText) },
+      additions: lines.filter((part) => part.added).reduce((sum, part) => sum + part.count, 0),
+      deletions: lines.filter((part) => part.removed).reduce((sum, part) => sum + part.count, 0),
+      patch: createTwoFilesPatch(before ? `a/${file}` : '/dev/null', after ? `b/${file}` : '/dev/null', oldText, newText),
+    });
   }
   const result = { changes, taskUpdates, unsupported, completedAt: new Date().toISOString(), applied: false };
   result.specContext = await captureSpecLinks(root, id, changes);
@@ -70,32 +136,45 @@ export async function previewResult(root, id) {
   const result = await readJSON(path.join(basePath(root, id), 'result.json'));
   if (!result || !Array.isArray(result.changes)) return result;
   // Older snapshots also included planning artifacts in the code review.
-  const excluded = result.changes.filter(item => !implementationPath(item.file));
+  const excluded = result.changes.filter((item) => !implementationPath(item.file));
   if (excluded.length && !result.taskUpdates) {
     result.taskUpdates = [];
     const job = await readJSON(runtime(root, 'jobs', `${safeID(id)}.json`));
-    for (const item of excluded) if (job?.change && taskUpdate(item.file, await getBuffer(path.join(basePath(root, id), 'baseline'), item.file), await getBuffer(path.join(basePath(root, id), 'proposed'), item.file), job.change)) result.taskUpdates.push(item);
+    for (const item of excluded)
+      if (
+        job?.change &&
+        taskUpdate(
+          item.file,
+          await getBuffer(path.join(basePath(root, id), 'baseline'), item.file),
+          await getBuffer(path.join(basePath(root, id), 'proposed'), item.file),
+          job.change,
+        )
+      )
+        result.taskUpdates.push(item);
   }
-  result.changes = result.changes.filter(item => implementationPath(item.file));
+  result.changes = result.changes.filter((item) => implementationPath(item.file));
   result.unsupported = result.unsupported.filter(implementationPath);
   return result;
 }
 export async function previewContents(root, id, file) {
   const result = await previewResult(root, id);
-  const change = result?.changes.find(change => change.file === file);
+  const change = result?.changes.find((change) => change.file === file);
   if (!change) throw new Error('File is not part of this preview');
   const dir = basePath(root, id);
-  const before = await getBuffer(path.join(dir, 'baseline'), file), after = await getBuffer(path.join(dir, 'proposed'), file);
-  if (change.beforeHash && before === null || change.afterHash && after === null) await trackDiffFailure(root, id, 'missing_snapshot');
+  const before = await getBuffer(path.join(dir, 'baseline'), file),
+    after = await getBuffer(path.join(dir, 'proposed'), file);
+  if ((change.beforeHash && before === null) || (change.afterHash && after === null)) await trackDiffFailure(root, id, 'missing_snapshot');
   return { before: before?.toString('utf8') || '', after: after?.toString('utf8') || '' };
 }
 export async function applyPreview(root, id) {
   return withLock(runtime(root, 'apply.lock'), async () => {
-    const dir = basePath(root, id), result = await previewResult(root, id);
+    const dir = basePath(root, id),
+      result = await previewResult(root, id);
     if (!result || result.applied) throw new Error('Preview is unavailable or already applied');
     if (result.unsupported.length) throw new Error('Preview contains unsupported binary or oversized changes; apply is disabled');
     if (!result.changes.length) throw new Error('Preview contains no file changes');
-    const conflicts = [], writes = [];
+    const conflicts = [],
+      writes = [];
     const manifest = await readJSON(path.join(dir, 'manifest.json'));
     const job = result.taskUpdates?.length ? await readJSON(runtime(root, 'jobs', `${safeID(id)}.json`)) : null;
     for (const change of [...result.changes, ...(result.taskUpdates || [])]) {
@@ -107,14 +186,31 @@ export async function applyPreview(root, id) {
       if ((proposed ? hash(proposed) : null) !== change.afterHash) throw new Error(`Proposed file changed after review: ${change.file}`);
       const original = await getBuffer(path.join(dir, 'baseline'), change.file);
       if ((original ? hash(original) : null) !== change.beforeHash) throw new Error('Preview baseline was modified');
-      if (!implementationPath(change.file) && !taskUpdate(change.file, original, proposed, job?.change)) throw new Error('Invalid task completion update');
-      writes.push({ ...change, target, current, proposed, mode: manifest[change.file]?.mode ?? (proposed ? (await fs.stat(await within(path.join(dir, 'proposed'), change.file))).mode & 0o777 : 0o644) });
+      if (!implementationPath(change.file) && !taskUpdate(change.file, original, proposed, job?.change))
+        throw new Error('Invalid task completion update');
+      writes.push({
+        ...change,
+        target,
+        current,
+        proposed,
+        mode:
+          manifest[change.file]?.mode ??
+          (proposed ? (await fs.stat(await within(path.join(dir, 'proposed'), change.file))).mode & 0o777 : 0o644),
+      });
     }
     if (conflicts.length) throw new Error(`Project changed since preview. No files applied. Conflicts: ${conflicts.join(', ')}`);
     const backupRoot = runtime(root, 'backups', safeID(id));
     await fs.mkdir(backupRoot, { recursive: true });
-    for (const write of writes) if (write.current) { const backup = await within(backupRoot, write.file); await fs.mkdir(path.dirname(backup), { recursive: true }); await fs.writeFile(backup, write.current, { mode: write.mode }); }
-    await writeJSON(path.join(backupRoot, 'changes.json'), writes.map(({ file, type, beforeHash, afterHash }) => ({ file, type, beforeHash, afterHash })));
+    for (const write of writes)
+      if (write.current) {
+        const backup = await within(backupRoot, write.file);
+        await fs.mkdir(path.dirname(backup), { recursive: true });
+        await fs.writeFile(backup, write.current, { mode: write.mode });
+      }
+    await writeJSON(
+      path.join(backupRoot, 'changes.json'),
+      writes.map(({ file, type, beforeHash, afterHash }) => ({ file, type, beforeHash, afterHash })),
+    );
     const completed = [];
     try {
       for (const write of writes) {
@@ -127,7 +223,8 @@ export async function applyPreview(root, id) {
           await fs.rename(temp, write.target);
         } else await fs.unlink(write.target);
       }
-      result.applied = true; result.appliedAt = new Date().toISOString();
+      result.applied = true;
+      result.appliedAt = new Date().toISOString();
       await writeJSON(path.join(dir, 'result.json'), result);
       return result;
     } catch (error) {

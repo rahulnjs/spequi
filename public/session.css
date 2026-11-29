@@ -1,0 +1,330 @@
+/* Agent liveness is separate from the browser's connection to the local server. */
+.session-mcp-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 8px 10px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.session-agent-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.session-indicator i {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  display: block;
+  width: 7px;
+  height: 7px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--muted);
+}
+.session-chevron {
+  display: flex;
+  margin-left: 2px;
+}
+.session-indicator[aria-expanded='true'] .session-chevron svg {
+  transform: rotate(-90deg);
+}
+.session-panel[hidden] {
+  display: none;
+}
+.session-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.session-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 900px) {
+  .session-indicator,
+  .session-mcp-button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .session-indicator,
+  .session-mcp-button {
+    min-height: 44px;
+  }
+  .session-mcp-button {
+    gap: 4px;
+  }
+  .session-panel {
+    right: 12px;
+  }
+}
+@media (max-width: 520px) {
+  .session-mcp-button #mcp-count {
+    display: none;
+  }
+  .session-indicator {
+    font-size: 11px;
+    max-width: 120px;
+  }
+}
+.session-indicator[data-session-state='working'] {
+  color: var(--accent-text);
+}
+.session-indicator[data-session-state='unresponsive'] {
+  color: var(--muted);
+}
+/* Agent details prioritize connection state and the next useful action. */
+.agent-panel {
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  box-shadow: none;
+  border-radius: 10px;
+}
+.agent-panel > header {
+  margin-bottom: 18px;
+}
+.agent-panel > header h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.agent-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.agent-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  background: var(--panel);
+  border-radius: 7px;
+  color: var(--muted);
+}
+.agent-identity {
+  min-width: 0;
+  flex: 1;
+}
+.agent-panel .agent-identity p {
+  margin: 3px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.agent-state-badge {
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.4;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.agent-state-badge[data-state='live'] {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.agent-state-badge[data-state='working'],
+.agent-state-badge[data-state='waiting'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.agent-state-badge[data-state='blocked'] {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.agent-facts {
+  margin: 16px 0 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.agent-facts dt {
+  color: var(--muted);
+}
+.agent-facts dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.agent-current {
+  margin-top: 14px;
+}
+.agent-panel .agent-current p {
+  margin: 5px 0 0;
+  font-size: 11px;
+}
+.agent-panel .agent-guidance p {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.agent-panel .agent-guidance #session-recovery-detail {
+  font-size: 11px;
+  margin-top: 8px;
+}
+.agent-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+.agent-panel-actions [data-session-refresh] {
+  min-width: 108px;
+}
+.mcp-panel {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  overflow: hidden;
+}
+.mcp-panel > header {
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  gap: 12px;
+}
+.mcp-panel > header h2 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.mcp-panel-state {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mcp-panel-state[data-state='connected'] {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.mcp-panel-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mcp-panel #mcp-report-summary {
+  margin: 0;
+  padding: 12px 14px 4px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.mcp-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 14px;
+}
+.mcp-empty-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.mcp-empty > div {
+  min-width: 0;
+}
+.mcp-panel .mcp-empty h3 {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 20px;
+  margin: 0 0 4px;
+  color: var(--text);
+}
+.mcp-panel .mcp-empty p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+  color: var(--muted);
+}
+.mcp-panel li:first-child {
+  border-top: 0;
+}
+.mcp-service-icon {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+.mcp-service-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.mcp-service-state::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.mcp-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px 6px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.mcp-panel-footer .text-button:hover {
+  background: var(--rail);
+}
+.mcp-panel-footer time {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@media (max-width: 520px) {
+  .mcp-panel {
+    max-width: calc(100vw - 16px);
+  }
+}
+@media (pointer: coarse) {
+  .mcp-panel .icon-button {
+    width: 44px;
+  }
+}
+#session-cancel-request {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.agent-panel #session-cancel-request > p {
+  font-size: 11px;
+  margin: 0 0 8px;
+}
+.agent-panel #session-cancel-request > .button {
+  font-size: 11px;
+}

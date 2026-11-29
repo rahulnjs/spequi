@@ -64,7 +64,7 @@ Comments and the revision/question composer accept reference files. Immutable fe
 
 The user invokes the installed skill using the host's convention, such as `$spequi` in Codex, `/skills spequi` in Sber/GitVerse GigaCode CLI, or `/spequi` in a CLI with that wrapper. The host makes the skill instructions available to the existing agent session.
 
-The skill tells the agent to reuse the project's initialized launcher and existing server. This avoids requiring a global installation or starting a second agent.
+The skill starts the server with `--open`, which opens the browser on a startup page until the agent is listening. It also tells the agent to reuse the project's initialized launcher and existing server. This avoids requiring a global installation or starting a second agent.
 
 ### GigaCode registration
 
@@ -371,7 +371,7 @@ Source: [`askJob()`, `answerJob()` and `jobInput()`](../src/job-dialogue.mjs), p
 
 ## 8. Progress and completion are explicit
 
-While working, the agent reports meaningful progress:
+While working, the agent reports meaningful progress. The browser shows the latest message as the request’s headline, so each is one plain sentence of at most 100 characters:
 
 ```bash
 node .spequi/cli.mjs agent log JOB_ID \
@@ -478,8 +478,6 @@ sequenceDiagram
 The queue, ownership, persistence, questions and status checks are application code. Carrying out a selected skill is the cooperating agent's work in its existing session. Keeping those responsibilities explicit explains both why the flow works across skill-capable coding tools and why it pauses when the agent stops serving the queue.
 
 # Agent liveness and MCP reports
-
-> Merge this section into your existing `docs/agent-workflow.md` (it already covers queue, skill routing and spec links).
 
 The header's agent indicator reflects a recent agent heartbeat, independent of the browser's connection to the local server.
 It distinguishes: live, working, awaiting an answer, not responding, and unattached.

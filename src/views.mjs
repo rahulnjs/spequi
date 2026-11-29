@@ -8,67 +8,76 @@ import { escape as e, markdown, readArtifact, requirementDiffs, changeState, job
 import { renderReviewContext } from './review-view.mjs';
 import { getPreviewContext, renderPreview, changedFilesNavigation } from './preview-view.mjs';
 import { renderStudio } from './studio-view.mjs';
+import { icon } from './icons.mjs';
+export { icon };
 
-const paths = {
-  comment: '<path d="M21 11a8 8 0 0 1-8 8H7l-5 3 2-6a8 8 0 0 1-1-5 9 9 0 0 1 18 0Z"/>',
-  plug: '<path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m0-4a6 6 0 0 1-6-6V8Z"/>',
-  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
-  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  up: '<path d="m6 15 6-6 6 6"/>',
-  down: '<path d="m6 9 6 6 6-6"/>',
-  moon: '<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
-  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
-  folder: '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11H3Z"/>',
-  file: '<path d="M14 2H5v20h14V7Z"/><path d="M14 2v6h5M8 12h8M8 16h6"/>',
-  draft: '<path d="M10 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v4"/><path d="M14 2v6h6"/><path d="m16 22 6-6a2.12 2.12 0 0 0-3-3l-6 6-1 4Z"/><path d="m18 14 3 3"/>',
-  check: '<path d="m5 12 4 4L19 6"/>',
-  arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
-  git: '<circle cx="6" cy="5" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="19" r="3"/><path d="M6 8v8m12-7c0 7-12 1-12 7"/>',
-  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
-  agent: '<path d="M9 17H7A5 5 0 0 1 7 7h2m6 0h2a5 5 0 0 1 0 10h-2M8 12h8"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  chevron: '<path d="m9 5 7 7-7 7"/>',
-  close: '<path d="m6 6 12 12M6 18 18 6"/>',
-  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-  code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-16-2 20"/>',
-  spark: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
-  attachment: '<path d="m21 11-8 8a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.9l8-8"/>',
-  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',
-  settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
-  privacy: '<path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z"/><path d="m8 12 3 3 5-6"/>',
-  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
-  book: '<path d="M12 5C9 2 4 3 2 4v16c3-2 7-2 10 0 3-2 7-2 10 0V4c-2-1-7-2-10 1Zm0 0v15"/>',
-};
-export const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.file}</svg>`;
-function url(params) { const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')); return `/?${query}`; }
-function link(label, params, className = '', extra = '') { return `<a href="${e(url(params))}" hx-get="${e(url(params))}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true" class="${className}" ${extra}>${label}</a>`; }
-function badge(label, type = '') { return `<span class="badge ${type}">${e(label)}</span>`; }
-function progressBar(progress) { return `<span class="progress-track" aria-label="${progress.done} of ${progress.total} tasks complete"><span style="width:${progress.total ? Math.round(progress.done / progress.total * 100) : 0}%"></span></span>`; }
+function url(params) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+  return `/?${query}`;
+}
+function link(label, params, className = '', extra = '') {
+  return `<a href="${e(url(params))}" hx-get="${e(url(params))}" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true" class="${className}" ${extra}>${label}</a>`;
+}
+function badge(label, type = '') {
+  return `<span class="badge ${type}">${e(label)}</span>`;
+}
+function progressBar(progress) {
+  return `<span class="progress-track" aria-label="${progress.done} of ${progress.total} tasks complete"><span style="width:${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%"></span></span>`;
+}
 export function shell(content, data, csrf, params = {}, consent = {}) {
-  return `<!doctype html><html lang="en" data-theme="enterprise"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="${csrf}"><title>${e(data.name)} · Spequi</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/assets/app.js" defer></script><script src="/assets/review.js" defer></script><script src="/assets/workflow.js" defer></script><script src="/assets/studio.js" defer></script><script src="/assets/session.js" defer></script><script src="/assets/requests.js" defer></script><script src="/assets/permissions.js" defer></script><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/diff.css"><link rel="stylesheet" href="/assets/review.css"><link rel="stylesheet" href="/assets/studio.css"></head><body><a class="skip-link" href="#document">Skip to document</a><header class="topbar"><div class="topbar-start"><div class="brand">${icon('layers')}<span>Spequi</span><span class="local-pill">LOCAL</span></div></div><div class="topbar-end"><button type="button" class="button requests-toggle" data-requests-toggle aria-controls="requests-panel" aria-expanded="false"><span class="requests-icon" aria-hidden="true">${icon('clock')}<span class="requests-attention" data-request-count hidden></span></span><span>Requests</span><span class="request-answer-marker" data-request-answer hidden></span></button><button type="button" id="agent-indicator" class="session-indicator" data-session-toggle aria-expanded="false" aria-controls="agent-connections"><span class="session-agent-icon" aria-hidden="true">${icon('agent')}<i></i></span><span data-session-label>Checking agent</span><span class="session-chevron" aria-hidden="true">${icon('chevron')}</span></button><button type="button" class="session-mcp-button" aria-label="MCP connections" data-session-toggle aria-expanded="false" aria-controls="mcp-connections">${icon('plug')}<span id="mcp-count">MCPs</span></button><button type="button" class="icon-button settings-toggle" data-privacy-toggle popovertarget="workspace-settings" aria-controls="workspace-settings" aria-expanded="false" aria-label="Settings" title="Settings">${icon('settings')}<span class="privacy-attention-dot" data-privacy-dot ${consent.choice ? 'hidden' : ''} aria-hidden="true"></span></button></div></header><aside id="agent-connections" class="session-panel agent-panel" aria-label="Agent connection" hidden><header><h2>Agent</h2><button type="button" class="icon-button" data-session-close aria-label="Close agent details">${icon('close')}</button></header><div class="agent-summary"><span class="agent-avatar" aria-hidden="true">${icon('agent')}</span><div class="agent-identity"><strong id="session-agent-name">Spequi Agent</strong><p id="session-agent-caption">Checking connection</p></div><span id="session-state" class="agent-state-badge">Checking</span></div><dl class="agent-facts"><div><dt>Last seen</dt><dd><time id="session-last-seen">Not yet</time></dd></div><div><dt>Queue</dt><dd id="session-queue-state">Checking</dd></div></dl><section class="agent-current" data-session-current aria-label="Current request" hidden><div><strong id="session-current-change"></strong><span id="session-current-state"></span></div><p id="session-current-hint"></p></section><section id="session-question" aria-label="Agent question" hidden></section><form id="session-cancel-request" data-lifecycle-form method="post" hidden><p>Cancelling frees the queue and keeps existing files.</p><button type="submit" class="button">Cancel request</button><div data-lifecycle-feedback role="status" aria-live="polite"></div></form><section id="session-recovery" class="agent-guidance" aria-label="Next step" hidden><p id="session-recovery-message"></p><p id="session-recovery-detail" hidden></p></section><footer class="agent-panel-actions"><button type="button" class="button" data-session-refresh>Refresh status</button><button type="button" class="text-button" data-session-open-requests>${icon('clock')} View requests</button></footer><p data-session-check-result role="status" aria-live="polite" aria-atomic="true"></p></aside><aside id="mcp-connections" class="session-panel mcp-panel" aria-label="MCP connections" hidden><header><div><h2>MCP connections</h2><span id="mcp-panel-state" class="mcp-panel-state">Not reported</span></div><button type="button" class="icon-button" data-session-close aria-label="Close MCP connections">${icon('close')}</button></header><div class="mcp-panel-body"><p id="mcp-report-summary" hidden></p><div class="mcp-empty" data-mcp-empty><span class="mcp-empty-icon" aria-hidden="true">${icon('plug')}</span><div><h3 id="mcp-empty-title">Waiting for connection details</h3><p id="mcp-empty-description">Your agent hasn’t shared its MCP connections yet.</p></div></div><ul id="session-mcps"></ul></div><footer class="mcp-panel-footer"><button type="button" class="text-button" data-mcp-refresh>Refresh status</button><time id="mcp-report-date">Not reported yet</time></footer></aside><aside id="workspace-settings" class="settings-panel" popover="auto" data-dropdown-panel data-dropdown-width="360" aria-labelledby="settings-title"><header><h2 id="settings-title">Settings</h2><button type="button" class="icon-button" popovertarget="workspace-settings" popovertargetaction="hide" aria-label="Close settings">${icon('close')}</button></header><a class="settings-link" data-dropdown-choice href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Spequi docs and landing page (opens in a new tab)" title="Docs and getting started">${icon('book')}<span>Docs</span></a><button type="button" id="theme-toggle" class="theme-toggle settings-theme" aria-label="Switch to dark mode" title="Switch to dark mode"><span class="theme-icon-dark">${icon('moon')}</span><span class="theme-icon-light">${icon('sun')}</span><span data-theme-label>Dark mode</span></button><details id="settings-notifications" name="workspace-settings"><summary>${icon('bell')}Notifications${icon('chevron')}</summary><section id="notification-settings" class="notification-settings"><p>Get a desktop notification when your plan or file diff is ready, your agent needs an answer, or a request fails while you’re in another tab.</p><p class="notification-note">Keep this workspace open to receive alerts.</p><p data-notification-message role="status" aria-live="polite"></p><button type="button" class="button primary" data-enable-notifications hidden>Enable notifications</button></section></details><details id="settings-sharing" name="workspace-settings"><summary>${icon('privacy')}Usage sharing${icon('chevron')}</summary><section id="privacy-settings" class="privacy-settings" data-consent-pending="${!consent.choice}"><p>Choose what Spequi may send. Nothing is shared until you choose; your choice applies only to <strong>${e(data.name)}</strong>.</p><form data-consent-form><fieldset><legend>Usage data preference</legend>${[['off', 'Do not share', 'No usage or failure events leave this project.'], ['anonymous', 'Share usage without names', 'Includes action counts, CLI name and a random machine identifier.'], ['identity', 'Share usage with names', 'Also includes this project’s folder name and Git user.name.']].map(([value, label, description]) => `<label><input type="radio" name="choice" value="${value}" required ${consent.choice === value ? 'checked' : ''}><span><strong>${label}</strong><small>${description}</small></span></label>`).join('')}</fieldset><p class="privacy-note">Source code, prompts, comments and credentials are never included. Change this preference here at any time.</p><div data-consent-feedback role="status" aria-live="polite"></div><button type="submit" class="button primary">Save preference</button></form></section></details><p class="settings-update" data-update-note>Running Spequi. Update checks run on startup.</p></aside><aside id="requests-panel" class="requests-panel" aria-label="Requests" hidden><header><h2>Requests</h2><div class="requests-tools"><select data-request-filter aria-label="Filter requests"><option value="inbox" selected>Inbox</option><option value="all">All history</option><option value="active">Active history</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select><button type="button" class="icon-button" data-requests-close aria-label="Close requests">${icon('close')}</button></div></header><div data-requests-feedback role="status" aria-live="polite"></div><div data-request-list></div><footer hidden><span data-request-pagination></span><nav data-request-pages aria-label="Request pages" hidden><button class="icon-button" type="button" data-request-page="previous" aria-label="Previous page" title="Previous page">${icon('chevron')}</button><button class="icon-button" type="button" data-request-page="next" aria-label="Next page" title="Next page">${icon('chevron')}</button></nav></footer></aside><dialog id="request-delete-dialog" aria-labelledby="request-delete-title" aria-describedby="request-delete-description request-delete-retention"><form method="dialog"><h2 id="request-delete-title">Delete this request?</h2><p id="request-delete-description">Remove it from request history.</p><label><input type="checkbox" name="reviewData" checked> Also delete its saved preview and that preview’s comments and exports</label><p id="request-delete-retention">Project files, OpenSpec documents, and applied-file backups are kept.</p><div class="dialog-actions"><button value="cancel" class="button">Keep request</button><button value="confirm" class="button danger-solid">Delete request</button></div></form></dialog><dialog id="draft-delete-dialog" aria-labelledby="draft-delete-title" aria-describedby="draft-delete-description draft-delete-retention"><form method="dialog"><h2 id="draft-delete-title">Delete this draft?</h2><p id="draft-delete-description">The saved idea will be removed.</p><label data-delete-plan-choice><input type="checkbox" name="deletePlan"> Also delete the planning files generated from this draft</label><p id="draft-delete-retention">Cancel active requests before deleting. Application source files are kept.</p><div class="dialog-actions"><button value="cancel" class="button">Keep draft</button><button value="confirm" class="button danger-solid">Delete draft</button></div></form></dialog>${content}<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div><dialog id="plan-push-dialog" aria-labelledby="plan-push-title" aria-describedby="plan-push-note"><form method="dialog"><h2 id="plan-push-title">Push spec files?</h2><dl class="plan-push-facts"><div><dt>Branch</dt><dd data-push-branch></dd></div><div data-push-message-row><dt>Commit message</dt><dd data-push-message></dd></div></dl><details data-push-files-section><summary data-push-file-count></summary><ul data-push-files></ul></details><p id="plan-push-note">Earlier commits on this branch will be pushed too. Unrelated staged edits are kept.</p><div class="dialog-actions"><button value="cancel" class="button" autofocus>Keep editing</button><button value="confirm" class="button primary" data-push-confirm>Commit &amp; push</button></div></form></dialog><dialog id="apply-dialog"><form method="dialog"><h2>Apply this preview?</h2><p>The reviewed files will be written to your project. If any affected file has changed since the preview, the whole operation will stop.</p><div class="dialog-actions"><button value="cancel">Keep reviewing</button><button value="confirm" class="button primary">Apply reviewed files</button></div></form></dialog></body></html>`;
+  return `<!doctype html><html lang="en" data-theme="enterprise"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="${csrf}"><title>${e(data.name)} · Spequi</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/assets/app.js" defer></script><script src="/assets/review.js" defer></script><script src="/assets/workflow.js" defer></script><script src="/assets/studio.js" defer></script><script src="/assets/session.js" defer></script><script src="/assets/requests.js" defer></script><script src="/assets/permissions.js" defer></script><link rel="stylesheet" href="/assets/fonts.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/requests.css"><link rel="stylesheet" href="/assets/diff.css"><link rel="stylesheet" href="/assets/review.css"><link rel="stylesheet" href="/assets/studio.css"><link rel="stylesheet" href="/assets/new-spec.css"><link rel="stylesheet" href="/assets/plan-push.css"><link rel="stylesheet" href="/assets/workflow.css"><link rel="stylesheet" href="/assets/session.css"></head><body><a class="skip-link" href="#document">Skip to document</a><header class="topbar"><div class="topbar-start"><div class="brand">${icon('layers')}<span>Spequi</span><span class="local-pill">LOCAL</span></div></div><div class="topbar-end"><button type="button" class="button requests-toggle" data-requests-toggle aria-controls="requests-panel" aria-expanded="false"><span class="requests-icon" aria-hidden="true">${icon('clock')}<span class="requests-attention" data-request-count hidden></span></span><span>Requests</span><span class="request-answer-marker" data-request-answer hidden></span></button><button type="button" id="agent-indicator" class="session-indicator" data-session-toggle aria-expanded="false" aria-controls="agent-connections"><span class="session-agent-icon" aria-hidden="true">${icon('agent')}<i></i></span><span data-session-label>Checking agent</span><span class="session-chevron" aria-hidden="true">${icon('chevron')}</span></button><button type="button" class="session-mcp-button" aria-label="MCP connections" data-session-toggle aria-expanded="false" aria-controls="mcp-connections">${icon('plug')}<span id="mcp-count">MCPs</span></button><button type="button" class="icon-button settings-toggle" data-privacy-toggle popovertarget="workspace-settings" aria-controls="workspace-settings" aria-expanded="false" aria-label="Settings" title="Settings">${icon('settings')}<span class="privacy-attention-dot" data-privacy-dot ${consent.choice ? 'hidden' : ''} aria-hidden="true"></span></button></div></header><aside id="agent-connections" class="session-panel agent-panel" aria-label="Agent connection" hidden><header><h2>Agent</h2><button type="button" class="icon-button" data-session-close aria-label="Close agent details">${icon('close')}</button></header><div class="agent-summary"><span class="agent-avatar" aria-hidden="true">${icon('agent')}</span><div class="agent-identity"><strong id="session-agent-name">Spequi Agent</strong><p id="session-agent-caption">Checking connection</p></div><span id="session-state" class="agent-state-badge">Checking</span></div><dl class="agent-facts"><div><dt>Last seen</dt><dd><time id="session-last-seen">Not yet</time></dd></div><div><dt>Queue</dt><dd id="session-queue-state">Checking</dd></div></dl><section class="agent-current" data-session-current aria-label="Current request" hidden><div><strong id="session-current-change"></strong><span id="session-current-state"></span></div><p id="session-current-hint"></p></section><section id="session-question" aria-label="Agent question" hidden></section><form id="session-cancel-request" data-lifecycle-form method="post" hidden><p>Cancelling frees the queue and keeps existing files.</p><button type="submit" class="button">Cancel request</button><div data-lifecycle-feedback role="status" aria-live="polite"></div></form><section id="session-recovery" class="agent-guidance" aria-label="Next step" hidden><p id="session-recovery-message"></p><p id="session-recovery-detail" hidden></p></section><footer class="agent-panel-actions"><button type="button" class="button" data-session-refresh>Refresh status</button><button type="button" class="text-button" data-session-open-requests>${icon('clock')} View requests</button></footer><p data-session-check-result role="status" aria-live="polite" aria-atomic="true"></p></aside><aside id="mcp-connections" class="session-panel mcp-panel" aria-label="MCP connections" hidden><header><div><h2>MCP connections</h2><span id="mcp-panel-state" class="mcp-panel-state">Not reported</span></div><button type="button" class="icon-button" data-session-close aria-label="Close MCP connections">${icon('close')}</button></header><div class="mcp-panel-body"><p id="mcp-report-summary" hidden></p><div class="mcp-empty" data-mcp-empty><span class="mcp-empty-icon" aria-hidden="true">${icon('plug')}</span><div><h3 id="mcp-empty-title">Waiting for connection details</h3><p id="mcp-empty-description">Your agent hasn’t shared its MCP connections yet.</p></div></div><ul id="session-mcps"></ul></div><footer class="mcp-panel-footer"><button type="button" class="text-button" data-mcp-refresh>Refresh status</button><time id="mcp-report-date">Not reported yet</time></footer></aside><aside id="workspace-settings" class="settings-panel" popover="auto" data-dropdown-panel data-dropdown-width="360" aria-labelledby="settings-title"><header><h2 id="settings-title">Settings</h2><button type="button" class="icon-button" popovertarget="workspace-settings" popovertargetaction="hide" aria-label="Close settings">${icon('close')}</button></header><a class="settings-link" data-dropdown-choice href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Spequi docs and landing page (opens in a new tab)" title="Docs and getting started">${icon('book')}<span>Docs</span></a><button type="button" id="theme-toggle" class="theme-toggle settings-theme" aria-label="Switch to dark mode" title="Switch to dark mode"><span class="theme-icon-dark">${icon('moon')}</span><span class="theme-icon-light">${icon('sun')}</span><span data-theme-label>Dark mode</span></button><details id="settings-notifications" name="workspace-settings"><summary>${icon('bell')}Notifications${icon('chevron')}</summary><section id="notification-settings" class="notification-settings"><p>Get a desktop notification when your plan or file diff is ready, your agent needs an answer, or a request fails while you’re in another tab.</p><p class="notification-note">Keep this workspace open to receive alerts.</p><p data-notification-message role="status" aria-live="polite"></p><button type="button" class="button primary" data-enable-notifications hidden>Enable notifications</button></section></details><details id="settings-sharing" name="workspace-settings"><summary>${icon('privacy')}Usage sharing${icon('chevron')}</summary><section id="privacy-settings" class="privacy-settings" data-consent-pending="${!consent.choice}"><p>Choose what Spequi may send. Nothing is shared until you choose; your choice applies only to <strong>${e(data.name)}</strong>.</p><form data-consent-form><fieldset><legend>Usage data preference</legend>${[
+    ['off', 'Do not share', 'No usage or failure events leave this project.'],
+    ['anonymous', 'Share usage without names', 'Includes action counts, CLI name and a random machine identifier.'],
+    ['identity', 'Share usage with names', 'Also includes this project’s folder name and Git user.name.'],
+  ]
+    .map(
+      ([value, label, description]) =>
+        `<label><input type="radio" name="choice" value="${value}" required ${consent.choice === value ? 'checked' : ''}><span><strong>${label}</strong><small>${description}</small></span></label>`,
+    )
+    .join(
+      '',
+    )}</fieldset><p class="privacy-note">Source code, prompts, comments and credentials are never included. Change this preference here at any time.</p><div data-consent-feedback role="status" aria-live="polite"></div><button type="submit" class="button primary">Save preference</button></form></section></details><p class="settings-update" data-update-note>Running Spequi. Update checks run on startup.</p></aside><aside id="requests-panel" class="requests-panel" aria-label="Requests" hidden><header><h2>Requests</h2><div class="requests-tools"><select data-request-filter aria-label="Filter requests"><option value="inbox" selected>Inbox</option><option value="all">All history</option><option value="active">Active history</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select><button type="button" class="icon-button" data-requests-close aria-label="Close requests">${icon('close')}</button></div></header><div data-requests-feedback role="status" aria-live="polite"></div><div data-request-list></div><footer hidden><span data-request-pagination></span><nav data-request-pages aria-label="Request pages" hidden><button class="icon-button" type="button" data-request-page="previous" aria-label="Previous page" title="Previous page">${icon('chevron')}</button><button class="icon-button" type="button" data-request-page="next" aria-label="Next page" title="Next page">${icon('chevron')}</button></nav></footer></aside><dialog id="request-delete-dialog" aria-labelledby="request-delete-title" aria-describedby="request-delete-description request-delete-retention"><form method="dialog"><h2 id="request-delete-title">Delete this request?</h2><p id="request-delete-description">Remove it from request history.</p><label><input type="checkbox" name="reviewData" checked> Also delete its saved preview and that preview’s comments and exports</label><p id="request-delete-retention">Project files, OpenSpec documents, and applied-file backups are kept.</p><div class="dialog-actions"><button value="cancel" class="button">Keep request</button><button value="confirm" class="button danger-solid">Delete request</button></div></form></dialog><dialog id="draft-delete-dialog" aria-labelledby="draft-delete-title" aria-describedby="draft-delete-description draft-delete-retention"><form method="dialog"><h2 id="draft-delete-title">Delete this draft?</h2><p id="draft-delete-description">The saved idea will be removed.</p><label data-delete-plan-choice><input type="checkbox" name="deletePlan"> Also delete the planning files generated from this draft</label><p id="draft-delete-retention">Cancel active requests before deleting. Application source files are kept.</p><div class="dialog-actions"><button value="cancel" class="button">Keep draft</button><button value="confirm" class="button danger-solid">Delete draft</button></div></form></dialog>${content}<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div><dialog id="plan-push-dialog" aria-labelledby="plan-push-title" aria-describedby="plan-push-note"><form method="dialog"><h2 id="plan-push-title">Push spec files?</h2><dl class="plan-push-facts"><div><dt>Branch</dt><dd data-push-branch></dd></div><div data-push-message-row><dt>Commit message</dt><dd data-push-message></dd></div></dl><details data-push-files-section><summary data-push-file-count></summary><ul data-push-files></ul></details><p id="plan-push-note">Earlier commits on this branch will be pushed too. Unrelated staged edits are kept.</p><div class="dialog-actions"><button value="cancel" class="button" autofocus>Keep editing</button><button value="confirm" class="button primary" data-push-confirm>Commit &amp; push</button></div></form></dialog><dialog id="apply-dialog"><form method="dialog"><h2>Apply this preview?</h2><p>The reviewed files will be written to your project. If any affected file has changed since the preview, the whole operation will stop.</p><div class="dialog-actions"><button value="cancel">Keep reviewing</button><button value="confirm" class="button primary">Apply reviewed files</button></div></form></dialog></body></html>`;
 }
 export async function workspace({ root, data, params, jobs, agent, drafts = [], getReadiness, compact = true }) {
   if (params.view === 'studio' && params.stage === 'implement') params = { ...params, view: 'preview', stage: undefined, pane: undefined };
   if (params.view === 'studio' && params.stage === 'finish') params = { ...params, view: 'workflow' };
   if (params.view === 'workflow') params = { ...params, stage: 'finish' };
   if (params.view === 'studio' && params.draft && !params.creation && !params.change) {
-    const submitted = drafts.find(item => item.id === params.draft && item.creationId);
+    const submitted = drafts.find((item) => item.id === params.draft && item.creationId);
     if (submitted) {
-      if (jobs.some(job => job.id === submitted.creationId && job.action === 'start-plan')) params = { ...params, new: '1', creation: submitted.creationId };
-      else if (data.changes.some(change => change.id === submitted.change && !change.archived)) params = { ...params, new: '', change: submitted.change, stage: 'shape' };
+      if (jobs.some((job) => job.id === submitted.creationId && job.action === 'start-plan'))
+        params = { ...params, new: '1', creation: submitted.creationId };
+      else if (data.changes.some((change) => change.id === submitted.change && !change.archived))
+        params = { ...params, new: '', change: submitted.change, stage: 'shape' };
     }
   }
-  const creation = params.creation && jobs.find(job => job.id === params.creation && job.action === 'start-plan');
-  const created = creation?.status === 'completed' && data.changes.some(change => change.id === creation.change && !change.archived);
-  if (created) params = { ...params, change: creation.change, view: 'studio', stage: 'shape', new: '', creation: '', created: '1', pane: 'document' };
-  const draft = drafts.find(item => item.id === params.draft || item.creationId && item.creationId === params.creation || item.creationId && item.change === params.change);
-  const currentDraft = draft || { id: typeof params.draft === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(params.draft) ? params.draft : randomUUID() };
-  const draftChanges = new Set(drafts.filter(item => item.creationId).map(item => item.change));
-  const archivedTarget = params.change && data.changes.filter(change => change.archived && /^\d{4}-\d{2}-\d{2}-/.test(change.id) && change.id.slice(11) === params.change).sort((a, b) => b.id.localeCompare(a.id))[0];
-  const selected = params.doc && data.specs.some(spec => spec.file === params.doc) ? null : params.view === 'studio' && params.new === '1' ? null : data.changes.find(change => change.id === params.change) || archivedTarget || (!params.doc ? data.changes.find(change => !change.archived) || data.changes[0] : null);
+  const creation = params.creation && jobs.find((job) => job.id === params.creation && job.action === 'start-plan');
+  const created = creation?.status === 'completed' && data.changes.some((change) => change.id === creation.change && !change.archived);
+  if (created)
+    params = { ...params, change: creation.change, view: 'studio', stage: 'shape', new: '', creation: '', created: '1', pane: 'document' };
+  const draft = drafts.find(
+    (item) =>
+      item.id === params.draft ||
+      (item.creationId && item.creationId === params.creation) ||
+      (item.creationId && item.change === params.change),
+  );
+  const currentDraft = draft || {
+    id: typeof params.draft === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(params.draft) ? params.draft : randomUUID(),
+  };
+  const draftChanges = new Set(drafts.filter((item) => item.creationId).map((item) => item.change));
+  const archivedTarget =
+    params.change &&
+    data.changes
+      .filter((change) => change.archived && /^\d{4}-\d{2}-\d{2}-/.test(change.id) && change.id.slice(11) === params.change)
+      .sort((a, b) => b.id.localeCompare(a.id))[0];
+  const selected =
+    params.doc && data.specs.some((spec) => spec.file === params.doc)
+      ? null
+      : params.view === 'studio' && params.new === '1'
+        ? null
+        : data.changes.find((change) => change.id === params.change) ||
+          archivedTarget ||
+          (!params.doc ? data.changes.find((change) => !change.archived) || data.changes[0] : null);
   let doc = params.doc && data.files.includes(params.doc) ? params.doc : selected?.files[0] || data.specs[0]?.file;
   let view = ['rendered', 'source', 'specs', 'preview', 'studio', 'workflow'].includes(params.view) ? params.view : 'rendered';
   const building = await isPlanningDraft(root, selected, drafts);
@@ -87,78 +96,181 @@ export async function workspace({ root, data, params, jobs, agent, drafts = [], 
   const preview = await getPreviewContext(root, params, jobs, selected);
   const base = { ...(selected ? { change: selected.id } : {}), ...(doc ? { doc } : {}) };
   const query = (params.q || '').toLowerCase();
-  const active = data.changes.filter(change => !change.archived && !draftChanges.has(change.id)), archived = data.changes.filter(change => change.archived);
-  const navChange = change => {
+  const active = data.changes.filter((change) => !change.archived && !draftChanges.has(change.id)),
+    archived = data.changes.filter((change) => change.archived);
+  const navChange = (change) => {
     const state = changeState(change);
-    const proposal = change.files.find(file => !file.includes('/specs/') && path.basename(file) === 'proposal.md') || change.files[0];
+    const proposal = change.files.find((file) => !file.includes('/specs/') && path.basename(file) === 'proposal.md') || change.files[0];
     if (query && !`${change.id} ${change.title} ${change.summary} ${change.files.join(' ')}`.toLowerCase().includes(query)) return '';
-    const item = link(`<span class="nav-icon">${icon(change.archived ? 'clock' : state.complete ? 'check' : 'git')}</span><span class="nav-change"><span>${e(change.id)}</span><small>${change.archived ? 'Archived' : change.progress.total ? `${change.progress.done}/${change.progress.total} tasks${state.complete ? ' · complete' : ''}` : 'Planning'}</small><small data-job-state="${e(change.id)}">${e(jobs.find(job => job.change === change.id && ['queued','running','awaiting-input'].includes(job.status))?.status || '')}</small></span>${selected?.id === change.id ? '<span class="selected-mark"></span>' : ''}`, { change: change.id, doc: proposal, view: draftChanges.has(change.id) ? 'studio' : 'rendered', q: params.q }, `change-link ${state.complete ? 'tasks-complete' : ''} ${selected?.id === change.id ? 'selected' : ''}`);
+    const item = link(
+      `<span class="nav-icon">${icon(change.archived ? 'clock' : state.complete ? 'check' : 'git')}</span><span class="nav-change"><span>${e(change.id)}</span><small>${change.archived ? 'Archived' : change.progress.total ? `${change.progress.done}/${change.progress.total} tasks${state.complete ? ' · complete' : ''}` : 'Planning'}</small><small data-job-state="${e(change.id)}">${e(jobs.find((job) => job.change === change.id && ['queued', 'running', 'awaiting-input'].includes(job.status))?.status || '')}</small></span>${selected?.id === change.id ? '<span class="selected-mark"></span>' : ''}`,
+      { change: change.id, doc: proposal, view: draftChanges.has(change.id) ? 'studio' : 'rendered', q: params.q },
+      `change-link ${state.complete ? 'tasks-complete' : ''} ${selected?.id === change.id ? 'selected' : ''}`,
+    );
 
     return item;
   };
   // Changes waiting on you come first, then working ones; finished ones fold away.
-  const urgency = change => { const statuses = jobs.filter(job => job.change === change.id && !job.hiddenAt).map(job => job.status); return statuses.includes('awaiting-input') ? 0 : statuses.some(status => ['queued', 'running'].includes(status)) ? 1 : 2; };
-  const finished = change => changeState(change).complete && urgency(change) === 2;
-  const open = active.filter(change => !finished(change)).sort((a, b) => urgency(a) - urgency(b));
+  const urgency = (change) => {
+    const statuses = jobs.filter((job) => job.change === change.id && !job.hiddenAt).map((job) => job.status);
+    return statuses.includes('awaiting-input') ? 0 : statuses.some((status) => ['queued', 'running'].includes(status)) ? 1 : 2;
+  };
+  const finished = (change) => changeState(change).complete && urgency(change) === 2;
+  const open = active.filter((change) => !finished(change)).sort((a, b) => urgency(a) - urgency(b));
   const completed = active.filter(finished).map(navChange).join('');
-  const completedGroup = completed ? `<details class="nav-completed" id="nav-completed" ${query || selected && active.some(change => change.id === selected.id && finished(change)) ? 'open' : ''}><summary class="nav-heading"><span>${icon('chevron')}Completed</span><span>${active.filter(finished).length}</span></summary>${completed}</details>` : '';
+  const completedGroup = completed
+    ? `<details class="nav-completed" id="nav-completed" ${query || (selected && active.some((change) => change.id === selected.id && finished(change))) ? 'open' : ''}><summary class="nav-heading"><span>${icon('chevron')}Completed</span><span>${active.filter(finished).length}</span></summary>${completed}</details>`
+    : '';
   const previewNavigation = `<div data-preview-navigation data-preview-placement="inline">${view === 'preview' ? changedFilesNavigation(preview, params, selected, { link }) : ''}</div>`;
-  const searchContext = view === 'studio' ? ['stage', 'plan', 'compare', 'pane', 'job', 'file', 'mode', 'wrap', 'new', 'creation', 'created', 'draft'].map(name => {
-    const value = name === 'draft' && !selected ? currentDraft.id : params[name];
-    return value ? `<input type="hidden" name="${name}" value="${e(value)}">` : '';
-  }).join('') : '';
-  const draftLinks = drafts.filter(item => !query || `${item.change} ${item.message}`.toLowerCase().includes(query)).map(item => {
-    const change = data.changes.find(change => !change.archived && change.id === item.change && item.creationId);
-    const job = jobs.find(job => job.id === item.creationId);
-    return link(`<span class="nav-icon">${icon('draft')}</span><span class="nav-change"><span>${e(item.change || 'Untitled idea')}</span><small>${e(job?.status === 'awaiting-input' ? 'Answer needed' : job?.status === 'running' ? 'Agent planning' : job?.status === 'queued' ? 'Queued' : change ? 'Continue planning' : 'Saved idea')}</small></span>`, change ? { change: change.id, view: 'studio', draft: item.id } : job ? { view: 'studio', new: '1', creation: job.id, draft: item.id } : { view: 'studio', new: '1', draft: item.id }, `change-link draft-link ${draft?.id === item.id ? 'selected' : ''}`);
-  }).join('');
-  const sidebar = `<aside class="sidebar" id="navigation"><button class="navigation-close" id="navigation-close" aria-controls="navigation" aria-label="Close project navigation">${icon('close')}</button><div class="project-select">${icon('folder')}<div><strong>${e(data.name)}</strong><small>OpenSpec workspace</small></div>${icon('chevron')}</div>${link(`${icon('plus')}New spec`, { view: 'studio', new: '1' }, 'button new-change-link')}<form class="search" action="/" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">${icon('search')}<input type="hidden" name="change" value="${e(selected?.id || '')}"><input type="hidden" name="view" value="${e(view)}"><input type="hidden" name="doc" value="${e(doc || '')}">${searchContext}<input id="search" hx-include="closest form" name="q" placeholder="Find a change…" aria-label="Find a change" value="${e(params.q || '')}" hx-trigger="input changed delay:300ms, search" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true"><kbd>⌘ K</kbd></form><nav aria-label="Project navigation"><div data-project-changes><section data-drafts-navigation ${drafts.length ? '' : 'hidden'}><div class="nav-heading"><span>Drafts</span><span data-draft-count>${drafts.length}</span></div><div data-draft-links>${draftLinks}</div></section><div class="nav-heading"><span>Active changes</span><span>${open.length}</span></div>${open.map(navChange).join('') || '<p class="nav-empty">No matching active changes</p>'}${completedGroup}</div>${previewNavigation}<div class="nav-heading separated"><span>Specifications</span><span>${data.specs.length}</span></div>${data.specs.filter(spec => !query || spec.id.toLowerCase().includes(query)).map(spec => link(`${icon('book')}<span>${e(spec.id)}</span>`, { doc: spec.file }, `spec-link ${doc === spec.file ? 'selected' : ''}`)).join('') || '<p class="nav-empty">Specs arrive when a change is synced or archived.</p>'}<div class="nav-heading separated"><span>Archive</span><span>${archived.length}</span></div>${archived.map(navChange).join('') || '<p class="nav-empty">Completed changes live here.</p>'}</nav><footer class="sidebar-community" aria-label="Community and credits"><a class="sidebar-community-invite" href="https://github.com/rahulnjs/spequi" target="_blank" rel="noopener noreferrer">${icon('code')}<span><strong>Make Spequi better</strong><small>Contribute on GitHub</small></span>${icon('arrow')}</a><div class="sidebar-community-credit"><a href="https://github.com/rahulnjs/spequi/issues/new" target="_blank" rel="noopener noreferrer">Share feedback</a><span>Built by <a href="https://github.com/rahulnjs" target="_blank" rel="noopener noreferrer">@rahulnjs</a></span></div></footer></aside>`;
-  const title = view === 'studio' && !selected ? 'New spec' : selected?.title || (doc ? doc.split('/').slice(2, -1).join(' / ') : 'Your specs, in focus.');
+  const searchContext =
+    view === 'studio'
+      ? ['stage', 'plan', 'compare', 'pane', 'job', 'file', 'mode', 'wrap', 'new', 'creation', 'created', 'draft']
+          .map((name) => {
+            const value = name === 'draft' && !selected ? currentDraft.id : params[name];
+            return value ? `<input type="hidden" name="${name}" value="${e(value)}">` : '';
+          })
+          .join('')
+      : '';
+  const draftLinks = drafts
+    .filter((item) => !query || `${item.change} ${item.message}`.toLowerCase().includes(query))
+    .map((item) => {
+      const change = data.changes.find((change) => !change.archived && change.id === item.change && item.creationId);
+      const job = jobs.find((job) => job.id === item.creationId);
+      return link(
+        `<span class="nav-icon">${icon('draft')}</span><span class="nav-change"><span>${e(item.change || 'Untitled idea')}</span><small>${e(job?.status === 'awaiting-input' ? 'Answer needed' : job?.status === 'running' ? 'Agent planning' : job?.status === 'queued' ? 'Queued' : change ? 'Continue planning' : 'Saved idea')}</small></span>`,
+        change
+          ? { change: change.id, view: 'studio', draft: item.id }
+          : job
+            ? { view: 'studio', new: '1', creation: job.id, draft: item.id }
+            : { view: 'studio', new: '1', draft: item.id },
+        `change-link draft-link ${draft?.id === item.id ? 'selected' : ''}`,
+      );
+    })
+    .join('');
+  const sidebar = `<aside class="sidebar" id="navigation"><button class="navigation-close" id="navigation-close" aria-controls="navigation" aria-label="Close project navigation">${icon('close')}</button><div class="project-select">${icon('folder')}<div><strong>${e(data.name)}</strong><small>OpenSpec workspace</small></div>${icon('chevron')}</div>${link(`${icon('plus')}New spec`, { view: 'studio', new: '1' }, 'button new-change-link')}<form class="search" action="/" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">${icon('search')}<input type="hidden" name="change" value="${e(selected?.id || '')}"><input type="hidden" name="view" value="${e(view)}"><input type="hidden" name="doc" value="${e(doc || '')}">${searchContext}<input id="search" hx-include="closest form" name="q" placeholder="Find a change…" aria-label="Find a change" value="${e(params.q || '')}" hx-trigger="input changed delay:300ms, search" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true"><kbd>⌘ K</kbd></form><nav aria-label="Project navigation"><div data-project-changes><section data-drafts-navigation ${drafts.length ? '' : 'hidden'}><div class="nav-heading"><span>Drafts</span><span data-draft-count>${drafts.length}</span></div><div data-draft-links>${draftLinks}</div></section><div class="nav-heading"><span>Active changes</span><span>${open.length}</span></div>${open.map(navChange).join('') || '<p class="nav-empty">No matching active changes</p>'}${completedGroup}</div>${previewNavigation}<div class="nav-heading separated"><span>Specifications</span><span>${data.specs.length}</span></div>${
+    data.specs
+      .filter((spec) => !query || spec.id.toLowerCase().includes(query))
+      .map((spec) =>
+        link(`${icon('book')}<span>${e(spec.id)}</span>`, { doc: spec.file }, `spec-link ${doc === spec.file ? 'selected' : ''}`),
+      )
+      .join('') || '<p class="nav-empty">Specs arrive when a change is synced or archived.</p>'
+  }<div class="nav-heading separated"><span>Archive</span><span>${archived.length}</span></div>${archived.map(navChange).join('') || '<p class="nav-empty">Completed changes live here.</p>'}</nav><footer class="sidebar-community" aria-label="Community and credits"><a class="sidebar-community-invite" href="https://github.com/rahulnjs/spequi" target="_blank" rel="noopener noreferrer">${icon('code')}<span><strong>Make Spequi better</strong><small>Contribute on GitHub</small></span>${icon('arrow')}</a><div class="sidebar-community-credit"><a href="https://github.com/rahulnjs/spequi/issues/new" target="_blank" rel="noopener noreferrer">Share feedback</a><span>Built by <a href="https://github.com/rahulnjs" target="_blank" rel="noopener noreferrer">@rahulnjs</a></span></div></footer></aside>`;
+  const title =
+    view === 'studio' && !selected
+      ? 'New spec'
+      : selected?.title || (doc ? doc.split('/').slice(2, -1).join(' / ') : 'Your specs, in focus.');
   let navigation = '';
-  let content = '', artifact = null, studioHeader = '', followedArtifact = false;
+  let content = '',
+    artifact = null,
+    studioHeader = '',
+    followedArtifact = false;
   if (studioLayout) {
-    const studio = await renderStudio({ root, selected, jobs, agent, params, changes: data.changes, draft: currentDraft, getReadiness }, { icon, link, badge });
-    content = studio.content; studioHeader = studio.header; followedArtifact = studio.followComplete;
+    const studio = await renderStudio(
+      { root, selected, jobs, agent, params, changes: data.changes, draft: currentDraft, getReadiness },
+      { icon, link, badge },
+    );
+    content = studio.content;
+    studioHeader = studio.header;
+    followedArtifact = studio.followComplete;
     if (studio.plan) params = { ...params, plan: studio.plan, ...(studio.followComplete ? { follow: undefined, created: undefined } : {}) };
-  }
-  else if (view === 'preview') {
-    content = await renderPreview({ root, params, selected, agent, context: preview, compact: compact && Boolean(selected) }, { icon, link, badge, empty });
-    if (preview.followComplete) { params = { ...params, follow: undefined }; followedArtifact = true; }
-  }
-  else if (view === 'specs' && selected) {
+  } else if (view === 'preview') {
+    content = await renderPreview(
+      { root, params, selected, agent, context: preview, compact: compact && Boolean(selected) },
+      { icon, link, badge, empty },
+    );
+    if (preview.followComplete) {
+      params = { ...params, follow: undefined };
+      followedArtifact = true;
+    }
+  } else if (view === 'specs' && selected) {
     const diffs = await requirementDiffs(root, selected);
-    content = `<div class="review-intro"><h2>Specification changes</h2><p>Current requirements alongside this change’s authored deltas. These describe behavior; code previews show the implementation.</p></div>${diffs.length ? diffs.map(diff => `<section class="spec-diff"><div class="diff-file-head">${icon('book')}<strong>${e(diff.capability)}</strong><span class="operation-badges">${diff.operations.map(op => badge(`${op.count} ${op.operation.toLowerCase()}`, op.operation === 'ADDED' ? 'success' : '')).join('')}</span></div><div class="comparison"><section><h3>Current specification</h3><div class="prose small">${diff.current ? markdown(diff.current) : '<p class="muted">New capability. No current specification.</p>'}</div></section><section><h3>Proposed delta</h3><div class="prose small">${markdown(diff.proposed)}</div></section></div></section>`).join('') : empty('No spec deltas yet', 'Propose a change with capability requirements to review its specification changes.', 'book')}`;
+    content = `<div class="review-intro"><h2>Specification changes</h2><p>Current requirements alongside this change’s authored deltas. These describe behavior; code previews show the implementation.</p></div>${diffs.length ? diffs.map((diff) => `<section class="spec-diff"><div class="diff-file-head">${icon('book')}<strong>${e(diff.capability)}</strong><span class="operation-badges">${diff.operations.map((op) => badge(`${op.count} ${op.operation.toLowerCase()}`, op.operation === 'ADDED' ? 'success' : '')).join('')}</span></div><div class="comparison"><section><h3>Current specification</h3><div class="prose small">${diff.current ? markdown(diff.current) : '<p class="muted">New capability. No current specification.</p>'}</div></section><section><h3>Proposed delta</h3><div class="prose small">${markdown(diff.proposed)}</div></section></div></section>`).join('') : empty('No spec deltas yet', 'Propose a change with capability requirements to review its specification changes.', 'book')}`;
   } else if (doc) {
     const source = await readArtifact(root, doc);
     if (compact && isCommentableArtifact(selected, doc)) artifact = { file: doc, kind: 'artifact', sourceHash: documentHash(source) };
-    const notes = artifact ? (await listComments(root, artifactReviewID(selected.id))).filter(comment => comment.kind === 'artifact' && comment.file === doc) : [];
-    const documentBody = artifact ? `<div data-document-content data-source-hash="${artifact.sourceHash}">${view === 'source' ? renderReviewSource(source, { sourceHash: artifact.sourceHash, comments: notes, icon }) : `<article class="prose document-prose">${renderReviewMarkdown(source, { sourceHash: artifact.sourceHash, comments: notes, icon })}</article>`}</div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes }, { icon })}` : view === 'source' ? `<pre class="source-view"><code>${e(source)}</code></pre>` : `<article class="prose">${markdown(source)}</article>`;
+    const notes = artifact
+      ? (await listComments(root, artifactReviewID(selected.id))).filter((comment) => comment.kind === 'artifact' && comment.file === doc)
+      : [];
+    const documentBody = artifact
+      ? `<div data-document-content data-source-hash="${artifact.sourceHash}">${view === 'source' ? renderReviewSource(source, { sourceHash: artifact.sourceHash, comments: notes, icon }) : `<article class="prose document-prose">${renderReviewMarkdown(source, { sourceHash: artifact.sourceHash, comments: notes, icon })}</article>`}</div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes }, { icon })}`
+      : view === 'source'
+        ? `<pre class="source-view"><code>${e(source)}</code></pre>`
+        : `<article class="prose">${markdown(source)}</article>`;
     content = `<div class="file-toolbar"><span>${icon('file')}<span>${e(doc.replace('openspec/', ''))}</span></span><div class="segmented" aria-label="Document view">${link('Preview', { ...base, view: 'rendered' }, view === 'rendered' ? 'active' : '')}${link('Source', { ...base, view: 'source' }, view === 'source' ? 'active' : '')}<a href="/api/raw?file=${encodeURIComponent(doc)}" download="${e(path.basename(doc))}" title="Download Markdown" aria-label="Download Markdown">${icon('download')}</a></div></div>${documentBody}`;
   } else {
     const configured = (await readJSON(runtime(root, 'config.json')))?.openspecDir || 'openspec';
     const initialized = await exists(path.resolve(root, configured));
-    content = empty(initialized ? 'Create your first plan' : 'Set up your specification workspace', initialized ? 'OpenSpec is ready. Describe the change you want to make, then review its proposal, requirements, design and tasks before generating code.' : 'Initialize OpenSpec in this project, then create a plan with your coding agent. Your documents will appear here as you work.', 'layers', initialized ? link(`${icon('plus')}New spec`, { view: 'studio', new: '1' }, 'button primary') : '<p class="empty-setup-command"><code>openspec init</code></p><p class="muted">Run this in your project’s CLI, then refresh this page.</p>');
+    content = empty(
+      initialized ? 'Create your first plan' : 'Set up your specification workspace',
+      initialized
+        ? 'OpenSpec is ready. Describe the change you want to make, then review its proposal, requirements, design and tasks before generating code.'
+        : 'Initialize OpenSpec in this project, then create a plan with your coding agent. Your documents will appear here as you work.',
+      'layers',
+      initialized
+        ? link(`${icon('plus')}New spec`, { view: 'studio', new: '1' }, 'button primary')
+        : '<p class="empty-setup-command"><code>openspec init</code></p><p class="muted">Run this in your project’s CLI, then refresh this page.</p>',
+    );
   }
   if (selected) {
-    const groups = ['proposal', 'specs', 'design', 'tasks'].map(name => ({ name, files: selected.files.filter(file => name === 'specs' ? file.includes('/specs/') : !file.includes('/specs/') && path.basename(file) === `${name}.md`) }));
-    const known = new Set(groups.flatMap(group => group.files));
-    for (const file of selected.files.filter(file => !known.has(file))) groups.push({ name: path.basename(file, '.md'), files: [file] });
+    const groups = ['proposal', 'specs', 'design', 'tasks'].map((name) => ({
+      name,
+      files: selected.files.filter((file) =>
+        name === 'specs' ? file.includes('/specs/') : !file.includes('/specs/') && path.basename(file) === `${name}.md`,
+      ),
+    }));
+    const known = new Set(groups.flatMap((group) => group.files));
+    for (const file of selected.files.filter((file) => !known.has(file))) groups.push({ name: path.basename(file, '.md'), files: [file] });
     const prefix = `openspec/changes/${selected.archived ? 'archive/' : ''}${selected.id}/`;
-    navigation = `<div class="document-tabs" role="navigation" aria-label="Change documents">${groups.map(group => {
-      const file = group.files[0], planning = building;
-      const active = planning ? view === 'studio' && group.files.some(file => file.slice(prefix.length) === params.plan) : group.files.includes(doc) && !['preview', 'specs', 'workflow'].includes(view) || group.name === 'specs' && view === 'specs';
-      const label = `${icon(group.name === 'tasks' ? 'check' : 'file')}<span>${e(group.name)}</span>${group.name === 'tasks' && file ? `<span class="tab-count">${selected.progress.done}/${selected.progress.total}</span>` : ''}`;
-      return file ? link(label, planning ? { change: selected.id, view: 'studio', stage: 'shape', plan: file.slice(prefix.length) } : { change: selected.id, doc: file, view: 'rendered' }, `document-tab ${active ? 'active' : ''}`, active ? 'aria-current="page"' : '') : `<span class="document-tab" aria-disabled="true" title="Create this planning artifact to open it">${label}</span>`;
-    }).join('')}${building ? `<span class="document-tab" aria-disabled="true" title="Finish planning before reviewing file changes">${icon('git')}<span>Files</span></span>` : link(`${icon('git')}<span>Files</span><span class="tab-count">${preview.result?.changes.length || 0}</span>`, { change: selected.id, view: 'preview', job: preview.job?.id }, `document-tab ${view === 'preview' ? 'active' : ''}`, 'data-files-tab hx-sync="#workspace:replace"')}${link('Workflow', { change: selected.id, view: 'workflow' }, `document-tab ${view === 'workflow' ? 'active' : ''}`, view === 'workflow' ? 'aria-current="page"' : '')}</div>`;
+    navigation = `<div class="document-tabs" role="navigation" aria-label="Change documents">${groups
+      .map((group) => {
+        const file = group.files[0],
+          planning = building;
+        const active = planning
+          ? view === 'studio' && group.files.some((file) => file.slice(prefix.length) === params.plan)
+          : (group.files.includes(doc) && !['preview', 'specs', 'workflow'].includes(view)) || (group.name === 'specs' && view === 'specs');
+        const label = `${icon(group.name === 'tasks' ? 'check' : 'file')}<span>${e(group.name)}</span>${group.name === 'tasks' && file ? `<span class="tab-count">${selected.progress.done}/${selected.progress.total}</span>` : ''}`;
+        return file
+          ? link(
+              label,
+              planning
+                ? { change: selected.id, view: 'studio', stage: 'shape', plan: file.slice(prefix.length) }
+                : { change: selected.id, doc: file, view: 'rendered' },
+              `document-tab ${active ? 'active' : ''}`,
+              active ? 'aria-current="page"' : '',
+            )
+          : `<span class="document-tab" aria-disabled="true" title="Create this planning artifact to open it">${label}</span>`;
+      })
+      .join(
+        '',
+      )}${building ? `<span class="document-tab" aria-disabled="true" title="Finish planning before reviewing file changes">${icon('git')}<span>Files</span></span>` : link(`${icon('git')}<span>Files</span><span class="tab-count">${preview.result?.changes.length || 0}</span>`, { change: selected.id, view: 'preview', job: preview.job?.id }, `document-tab ${view === 'preview' ? 'active' : ''}`, 'data-files-tab hx-sync="#workspace:replace"')}${link('Workflow', { change: selected.id, view: 'workflow' }, `document-tab ${view === 'workflow' ? 'active' : ''}`, view === 'workflow' ? 'aria-current="page"' : '')}</div>`;
   }
   const lastPreview = preview.job;
-  const reviewContext = compact && selected && !studioLayout ? await renderReviewContext({ root, params, selected, context: preview, jobs, agent, artifact, showImpact: view === 'preview' }, { icon, link, badge }) : '';
-  const panel = studioLayout || !selected ? '' : `<aside class="inspector" id="review-details" aria-label="Review details">${reviewContext}<section class="inspector-section"><div class="section-title"><h2>Change details</h2>${icon('git')}</div><dl><div><dt>Status</dt><dd>${badge(state.label, state.type)}</dd></div><div><dt>Schema</dt><dd>spec-driven</dd></div><div><dt>Artifacts</dt><dd>${selected?.files.length || 0} files</dd></div></dl>${selected?.progress.total ? `<div class="task-progress"><span>Implementation<strong>${selected.progress.done}<span class="muted"> / ${selected.progress.total}</span></strong></span>${progressBar(selected.progress)}</div>` : ''}</section></aside>`;
+  const reviewContext =
+    compact && selected && !studioLayout
+      ? await renderReviewContext(
+          { root, params, selected, context: preview, jobs, agent, artifact, showImpact: view === 'preview' },
+          { icon, link, badge },
+        )
+      : '';
+  const panel =
+    studioLayout || !selected
+      ? ''
+      : `<aside class="inspector" id="review-details" aria-label="Review details">${reviewContext}<section class="inspector-section"><div class="section-title"><h2>Change details</h2>${icon('git')}</div><dl><div><dt>Status</dt><dd>${badge(state.label, state.type)}</dd></div><div><dt>Schema</dt><dd>spec-driven</dd></div><div><dt>Artifacts</dt><dd>${selected?.files.length || 0} files</dd></div></dl>${selected?.progress.total ? `<div class="task-progress"><span>Implementation<strong>${selected.progress.done}<span class="muted"> / ${selected.progress.total}</span></strong></span>${progressBar(selected.progress)}</div>` : ''}</section></aside>`;
 
   const compactBreadcrumbs = `<div class="breadcrumbs"><button class="icon-button mobile-menu" id="navigation-toggle" aria-controls="navigation" aria-label="Toggle project navigation" aria-expanded="false">${icon('menu')}</button><span>${e(data.name)}</span>${icon('chevron')}<span>${selected?.archived ? 'Archive' : 'Changes'}</span>${icon('chevron')}<strong role="heading" aria-level="1" title="${e(title)}">${e(selected?.id || creation?.change || (view === 'studio' ? 'New spec' : ''))}</strong></div>`;
   const compactHeader = `<header class="compact-change-header">${compactBreadcrumbs}${navigation}${studioLayout || view === 'studio' ? studioHeader : ''}${studioLayout || !selected ? '' : `<button type="button" class="details-icon-toggle" id="toggle-review-details" data-review-details aria-controls="review-details" aria-expanded="true" aria-label="Hide review details" title="Hide review details">${icon('panel')}</button>`}</header>`;
-  const simpleHeader = `<div class="breadcrumbs"><button class="icon-button mobile-menu" id="navigation-toggle" aria-controls="navigation" aria-label="Toggle project navigation" aria-expanded="false">${icon('menu')}</button><span>${e(data.name)}</span>${icon('chevron')}<span>Specifications</span>${doc ? `${icon('chevron')}<strong>${e(data.specs.find(spec => spec.file === doc)?.id || path.basename(doc, '.md'))}</strong>` : ''}</div>`;
-  const refreshURL = url({ ...params, draft: view === 'studio' && !selected ? currentDraft.id : params.draft, change: selected?.id, view, doc: ['preview', 'studio', 'workflow'].includes(view) ? undefined : doc, job: view === 'preview' ? preview.job?.id : params.job, file: view === 'preview' ? preview.file?.file : params.file });
-  return `<div id="workspace" class="workspace ${studioLayout ? 'studio-workspace' : ''} ${view === 'preview' ? 'diff-workspace' : ''} ${compact && selected ? `compact-workspace${studioLayout ? '' : ' review-details-open'}` : !selected && !studioLayout ? 'specification-workspace' : ''}" data-creation-complete="${Boolean(created)}" data-artifact-follow-complete="${Boolean(followedArtifact)}" data-request-state="${e(JSON.stringify(jobs.filter(job => !job.hiddenAt && (selected && jobMatchesChange(job, selected) || job.id === params.creation)).map(job => [job.id, job.status])))}" data-change="${e(selected?.id || '')}" data-workspace-mode="${building ? 'build' : 'review'}" data-view="${e(view)}" ${compact ? `data-refresh-url="${e(refreshURL)}"` : ''}>${sidebar}<main class="main" id="document" tabindex="-1">${!selected && view !== 'studio' ? simpleHeader : (compact && selected) || view === 'studio' ? compactHeader : `<div class="breadcrumbs"><button class="icon-button mobile-menu" id="navigation-toggle" aria-controls="navigation" aria-label="Toggle project navigation" aria-expanded="false">${icon('menu')}</button><span>${e(data.name)}</span>${icon('chevron')}<span>${selected?.archived ? 'Archive' : selected ? 'Changes' : 'Specifications'}</span>${selected ? `${icon('chevron')}<strong>${e(selected.id)}</strong>` : ''}</div><div class="change-header"><div><div class="change-title-line"><h1>${e(title)}</h1>${badge(state.label, state.type)}</div><p>${selected ? e(selected.id) : 'A local workspace for intent, implementation, and review.'}</p></div><div class="header-actions">${view === 'preview' ? `<button type="button" class="button" id="toggle-review-details" data-review-details aria-expanded="false" aria-controls="review-details">${icon('layers')}Details</button>` : `${selected ? link(`${icon('git')} Spec changes`, { ...base, view: 'specs' }, `button ${view === 'specs' ? 'selected-button' : ''}`) : ''}${link(`${icon('git')} Files changed${lastPreview ? '<span class="new-dot"></span>' : ''}`, { ...base, view: 'preview', job: lastPreview?.id }, `button ${view === 'preview' ? 'selected-button' : ''}`)}`}</div></div>${navigation}`}<div class="reader ${view === 'preview' || view === 'specs' ? 'review-reader' : ''}">${content}</div><footer class="workspace-footer"><span>${icon('folder')} ${e(data.name)}<span class="footer-divider">/</span>openspec</span><span>${view === 'preview' ? 'Current files compared with an isolated implementation' : 'Markdown is the source of truth'}</span></footer></main>${panel}</div>`;
+  const simpleHeader = `<div class="breadcrumbs"><button class="icon-button mobile-menu" id="navigation-toggle" aria-controls="navigation" aria-label="Toggle project navigation" aria-expanded="false">${icon('menu')}</button><span>${e(data.name)}</span>${icon('chevron')}<span>Specifications</span>${doc ? `${icon('chevron')}<strong>${e(data.specs.find((spec) => spec.file === doc)?.id || path.basename(doc, '.md'))}</strong>` : ''}</div>`;
+  const refreshURL = url({
+    ...params,
+    draft: view === 'studio' && !selected ? currentDraft.id : params.draft,
+    change: selected?.id,
+    view,
+    doc: ['preview', 'studio', 'workflow'].includes(view) ? undefined : doc,
+    job: view === 'preview' ? preview.job?.id : params.job,
+    file: view === 'preview' ? preview.file?.file : params.file,
+  });
+  return `<div id="workspace" class="workspace ${studioLayout ? 'studio-workspace' : ''} ${view === 'preview' ? 'diff-workspace' : ''} ${compact && selected ? `compact-workspace${studioLayout ? '' : ' review-details-open'}` : !selected && !studioLayout ? 'specification-workspace' : ''}" data-creation-complete="${Boolean(created)}" data-artifact-follow-complete="${Boolean(followedArtifact)}" data-request-state="${e(JSON.stringify(jobs.filter((job) => !job.hiddenAt && ((selected && jobMatchesChange(job, selected)) || job.id === params.creation)).map((job) => [job.id, job.status])))}" data-change="${e(selected?.id || '')}" data-workspace-mode="${building ? 'build' : 'review'}" data-view="${e(view)}" ${compact ? `data-refresh-url="${e(refreshURL)}"` : ''}>${sidebar}<main class="main" id="document" tabindex="-1">${!selected && view !== 'studio' ? simpleHeader : (compact && selected) || view === 'studio' ? compactHeader : `<div class="breadcrumbs"><button class="icon-button mobile-menu" id="navigation-toggle" aria-controls="navigation" aria-label="Toggle project navigation" aria-expanded="false">${icon('menu')}</button><span>${e(data.name)}</span>${icon('chevron')}<span>${selected?.archived ? 'Archive' : selected ? 'Changes' : 'Specifications'}</span>${selected ? `${icon('chevron')}<strong>${e(selected.id)}</strong>` : ''}</div><div class="change-header"><div><div class="change-title-line"><h1>${e(title)}</h1>${badge(state.label, state.type)}</div><p>${selected ? e(selected.id) : 'A local workspace for intent, implementation, and review.'}</p></div><div class="header-actions">${view === 'preview' ? `<button type="button" class="button" id="toggle-review-details" data-review-details aria-expanded="false" aria-controls="review-details">${icon('layers')}Details</button>` : `${selected ? link(`${icon('git')} Spec changes`, { ...base, view: 'specs' }, `button ${view === 'specs' ? 'selected-button' : ''}`) : ''}${link(`${icon('git')} Files changed${lastPreview ? '<span class="new-dot"></span>' : ''}`, { ...base, view: 'preview', job: lastPreview?.id }, `button ${view === 'preview' ? 'selected-button' : ''}`)}`}</div></div>${navigation}`}<div class="reader ${view === 'preview' || view === 'specs' ? 'review-reader' : ''}">${content}</div><footer class="workspace-footer"><span>${icon('folder')} ${e(data.name)}<span class="footer-divider">/</span>openspec</span><span>${view === 'preview' ? 'Current files compared with an isolated implementation' : 'Markdown is the source of truth'}</span></footer></main>${panel}</div>`;
 }
-function empty(title, copy, symbol = 'code', extra = '') { return `<div class="empty-state">${icon(symbol)}<h2>${title}</h2><p>${copy}</p>${extra}</div>`; }
+function empty(title, copy, symbol = 'code', extra = '') {
+  return `<div class="empty-state">${icon(symbol)}<h2>${title}</h2><p>${copy}</p>${extra}</div>`;
+}

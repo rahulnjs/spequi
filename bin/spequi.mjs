@@ -13,8 +13,13 @@ import { agentRequest } from '../src/agent-client.mjs';
 import { openBrowser } from '../src/startup.mjs';
 
 const argv = process.argv.slice(2);
-function option(name, fallback) { const position = argv.indexOf(`--${name}`); return position >= 0 ? argv[position + 1] : fallback; }
-function print(value) { process.stdout.write(JSON.stringify(value, null, 2) + '\n'); }
+function option(name, fallback) {
+  const position = argv.indexOf(`--${name}`);
+  return position >= 0 ? argv[position + 1] : fallback;
+}
+function print(value) {
+  process.stdout.write(JSON.stringify(value, null, 2) + '\n');
+}
 const root = path.resolve(option('root', process.cwd()));
 const agentName = () => option('name', 'Spequi Agent');
 function waitSeconds(fallback = 0) {
@@ -24,7 +29,12 @@ function waitSeconds(fallback = 0) {
 }
 async function agentCall(operation, payload, fallback) {
   // The CLI's own session ID lets the server match its permission hooks to this attachment.
-  const hostSessions = [process.env.CLAUDE_CODE_SESSION_ID, process.env.QWEN_CODE_SESSION_ID, process.env.CODEX_THREAD_ID, process.env.CODEX_SESSION_ID].filter(Boolean);
+  const hostSessions = [
+    process.env.CLAUDE_CODE_SESSION_ID,
+    process.env.QWEN_CODE_SESSION_ID,
+    process.env.CODEX_THREAD_ID,
+    process.env.CODEX_SESSION_ID,
+  ].filter(Boolean);
   const connection = await agentRequest(root, operation, { name: agentName(), sessionId: option('session-id'), hostSessions, ...payload });
   if (connection.available) return operation === 'list' ? connection.result.jobs : connection.result;
   return fallback();
@@ -36,9 +46,11 @@ async function start() {
     const viewer = await startServer({ root, port: option('port') === undefined ? undefined : Number(option('port')), loader: open });
     if (open) openBrowser(viewer.origin);
   } catch (error) {
-    const running = open && await readJSON(runtime(root, 'server.json'));
+    const running = open && (await readJSON(runtime(root, 'server.json')));
     let alive = false;
-    try { alive = Boolean(running?.pid && process.kill(running.pid, 0)); } catch {}
+    try {
+      alive = Boolean(running?.pid && process.kill(running.pid, 0));
+    } catch {}
     if (!alive) throw error;
     openBrowser(running.origin);
     process.stdout.write(`Spequi is already running at ${running.origin}\n`);
@@ -50,8 +62,18 @@ async function permissionHook() {
     const chunks = [];
     for await (const chunk of process.stdin) chunks.push(chunk);
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    const { result } = await agentRequest(root, 'permission', { session: input.session_id, tool: input.tool_name, input: input.tool_input });
-    if (['allow', 'deny'].includes(result?.behavior)) print({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: result.behavior, ...(result.message ? { message: result.message } : {}) } } });
+    const { result } = await agentRequest(root, 'permission', {
+      session: input.session_id,
+      tool: input.tool_name,
+      input: input.tool_input,
+    });
+    if (['allow', 'deny'].includes(result?.behavior))
+      print({
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: { behavior: result.behavior, ...(result.message ? { message: result.message } : {}) },
+        },
+      });
   } catch {}
 }
 try {
@@ -68,44 +90,62 @@ try {
       const reportFile = option('file');
       if (!reportFile || (await fs.stat(reportFile)).size > 32768) throw new Error('Use --file with a session report under 32 KiB');
       const report = JSON.parse(await fs.readFile(reportFile, 'utf8'));
-      if (!report || Object.keys(report).some(key => !['sessionId', 'mcps'].includes(key))) throw new Error('Session reports accept sessionId and mcps only');
+      if (!report || Object.keys(report).some((key) => !['sessionId', 'mcps'].includes(key)))
+        throw new Error('Session reports accept sessionId and mcps only');
       print(await agentCall('report', { report }, () => reportSession(root, { ...report, agent: agentName() })));
     } else if (['next', 'wait'].includes(subcommand)) {
       const wait = waitSeconds(subcommand === 'wait' ? 300 : 0);
-      print(await agentCall(subcommand, { wait }, async () => {
-        const deadline = Date.now() + wait * 1000;
-        const pollId = String(process.pid);
-        try {
-        do {
-          await heartbeat(root, agentName(), option('session-id'), { polling: true, pollId });
-          const queue = await queueStatus(root);
-          if (subcommand === 'wait' && queue.queued && !queue.active) return { available: true, queue };
-          if (subcommand === 'next') {
-            const job = await claimNext(root, agentName(), option('session-id'));
-            if (job) return { job };
+      print(
+        await agentCall(subcommand, { wait }, async () => {
+          const deadline = Date.now() + wait * 1000;
+          const pollId = String(process.pid);
+          try {
+            do {
+              await heartbeat(root, agentName(), option('session-id'), { polling: true, pollId });
+              const queue = await queueStatus(root);
+              if (subcommand === 'wait' && queue.queued && !queue.active) return { available: true, queue };
+              if (subcommand === 'next') {
+                const job = await claimNext(root, agentName(), option('session-id'));
+                if (job) return { job };
+              }
+              if (queue.status === 'blocked') throw new Error(queue.message);
+              if (Date.now() >= deadline) return subcommand === 'wait' ? { available: false, queue } : { job: null, queue };
+              await delay(250);
+            } while (true);
+          } finally {
+            await stopPolling(root, agentName(), option('session-id'), pollId);
           }
-          if (queue.status === 'blocked') throw new Error(queue.message);
-          if (Date.now() >= deadline) return subcommand === 'wait' ? { available: false, queue } : { job: null, queue };
-          await delay(250);
-        } while (true);
-        } finally { await stopPolling(root, agentName(), option('session-id'), pollId); }
-      }));
+        }),
+      );
     } else if (subcommand === 'ask') {
       const payload = { id, token: option('token'), message: option('message', ''), options: JSON.parse(option('options', '[]')) };
       print(await agentCall('ask', payload, () => askJob(root, id, payload.token, payload)));
     } else if (subcommand === 'input') {
       const wait = waitSeconds();
-      print(await agentCall('input', { id, token: option('token'), wait }, async () => {
-        const deadline = Date.now() + wait * 1000;
-        let result;
-        do { result = await jobInput(root, id, option('token')); if (result.status !== 'awaiting-input' || Date.now() >= deadline) break; await delay(250); } while (true);
-        return result;
-      }));
+      print(
+        await agentCall('input', { id, token: option('token'), wait }, async () => {
+          const deadline = Date.now() + wait * 1000;
+          let result;
+          do {
+            result = await jobInput(root, id, option('token'));
+            if (result.status !== 'awaiting-input' || Date.now() >= deadline) break;
+            await delay(250);
+          } while (true);
+          return result;
+        }),
+      );
     } else if (['log', 'finish', 'fail'].includes(subcommand)) {
       const payload = { id, token: option('token'), message: option('message', '') };
       print(await agentCall(subcommand, payload, () => updateJob(root, id, payload.token, subcommand, payload.message)));
-    } else if (subcommand === 'list') print(await agentCall('list', {}, async () => (await listJobs(root)).map(({ claimToken, instructions, ...job }) => job)));
+    } else if (subcommand === 'list')
+      print(await agentCall('list', {}, async () => (await listJobs(root)).map(({ claimToken, instructions, ...job }) => job)));
     else throw new Error('Use agent report, wait, next, ask, input, log, finish, fail, or list');
   } else if (command === '--version' || command === '-v') process.stdout.write(viewerVersion + '\n');
-  else process.stdout.write(`spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Refresh the published runtime, or check versions\n  spequi start [--port 4310] [--open]  Serve the workspace; --open shows it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`);
-} catch (error) { process.stderr.write(`spequi: ${error.message}\n`); process.exitCode = 1; }
+  else
+    process.stdout.write(
+      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Refresh the published runtime, or check versions\n  spequi start [--port 4310] [--open]  Serve the workspace; --open shows it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
+    );
+} catch (error) {
+  process.stderr.write(`spequi: ${error.message}\n`);
+  process.exitCode = 1;
+}

@@ -42,7 +42,7 @@ Then invoke the Spequi skill **inside your coding agent**, with the same project
 | Other skill-capable agents | load `.agents/skills/spequi/SKILL.md` |
 | GigaCode CLI | `/skills spequi` or `/spequi` |
 
-The skill starts the local server, shares its URL, and handles requests from the UI. Open the URL it provides, normally **http://127.0.0.1:4310**. Keep the agent session running while you work. Reload your agent if the new skill does not appear.
+The skill starts the local server, opens your browser on a startup page, and handles requests from the UI. The workspace appears once your agent is ready, normally at **http://127.0.0.1:4310**. Keep the agent session running while you work. Restart your agent after `init` so it loads the new skill and permission hooks.
 
 > **Requirements:** Node.js 20+ and npm. For agent-driven work you also need the OpenSpec CLI and its workflow skills
 > (current OpenSpec needs Node.js 22.12+). See [Getting started](docs/getting-started.md).
@@ -61,7 +61,7 @@ Usage sharing is opt-in **per project** on the first web visit, including existi
 
 ## How it works
 
-1. **Plan.** Click **New spec**, describe an idea, and optionally name a Git branch. Generate the next artifact or the full proposal, specs, design and tasks. Planning stops before implementation; drafts save automatically. Finish planning to stay in Review, including when reopening documents.
+1. **Plan.** Click **New spec** and describe an idea, with files or screenshots if useful. Spequi suggests the change name; a Git branch is optional. A live card shows what the agent is doing and asks its questions. Planning stops before implementation; drafts save automatically. A finished plan opens on Tasks; choose **Review**, then **Finish planning**.
 2. **Generate.** Open **Files** and choose **Generate file diff**. The agent makes the spec’s file changes in an isolated copy, without running validation, builds, linters or tests. Test files change only when the specs require them.
 3. **Review.** Inspect the code diff with compact, collapsed spec references, labelled suggested context, dependency impact and inline comments. There is no change-summary strip above the code.
 4. **Apply and finish.** Apply explicitly with baseline conflict checks and recoverable backups. **Workflow** stays beside the artifact tabs and shows each step’s command or agent skill, with optional validation, verification, sync and archive actions. Verification requires a substantive report; empty older results offer a rerun.
@@ -69,6 +69,9 @@ Usage sharing is opt-in **per project** on the first web visit, including existi
 ## Features
 
 - **Planning boundaries:** next-artifact, full-plan and revision requests edit planning documents only; mentioned commands are not executed
+- **Permissions in the browser:** answer your agent’s permission prompts with **Allow once**, **Always allow** or **Deny**, or confirm a 5-minute auto-allow
+- **Live planning view:** the agent’s latest one-line update, a timer, inline questions and your original request
+- **Tidy navigation:** completed changes fold into their own group, and the browser tab title counts what is waiting for you
 - **Branch per change:** create or switch branches before the agent starts, including spec creation; confirm reuse of an existing branch
 - **Save the plan to Git:** a finished plan opens on Tasks; choose **Review** to open **Push spec files** in Build or **Workflow > Prepare the plan > Push spec files**. Review the branch and planning files, write a message or use the **Generate with agent** icon, then confirm. Spequi uses the configured push destination automatically. Unrelated staged edits stay staged; pushing also publishes earlier branch commits
 - **Spec-linked review:** linked requirements and scenarios, collapsed by default to keep code in focus
@@ -81,9 +84,15 @@ Usage sharing is opt-in **per project** on the first web visit, including existi
 - **Works offline:** browsing, review and affected-file analysis need no attached agent
 - **Light and dark themes**
 
-Spequi questions and workflow confirmations appear in the UI. In **Claude Code**, **Codex** and **GigaCode**, permission prompts from the attached session also appear there (**Allow once**, **Always allow**, **Deny**) while a workspace tab is open; `init` installs the hooks, GigaCode runs project hooks only in a trusted folder, and Codex needs the hook trusted with `/hooks`. Other hosts keep approvals in their CLI. Check that session if progress pauses.
+### Permission prompts
+
+In **Claude Code**, **Codex** and **GigaCode**, prompts from the attached session appear in the workspace while a tab is open. Otherwise, or if nobody answers within five minutes, the CLI asks as usual. `init` installs the hooks; GigaCode runs project hooks only in a trusted folder, and Codex needs a trusted project and the hook approved with `/hooks`. Other hosts keep approvals in their CLI.
+
+This is a convenience, not a security boundary. Read [Permission prompts](docs/security.md#permission-prompts) before using auto-allow.
 
 ## Keep Spequi current
+
+After updating, restart your agent; in Codex, approve the changed hook with `/hooks`.
 
 Startup checks the configured npm registry; a red dot on Settings and plain text inside indicate an available update; it never updates automatically. When requests are settled, run **`/spequi update` in your coding agent**. The skill stops this project's server, runs `node .spequi/cli.mjs update`, reloads the refreshed skill and restarts/reattaches. Project state and queued requests are kept. Customized managed files and local development checkouts are protected. Offline checks do not prevent startup.
 
@@ -103,7 +112,7 @@ Startup checks the configured npm registry; a red dot on Settings and plain text
 
 ## Status
 
-Spequi is early. It has been tested with Claude Code and Codex, and with GigaCode CLI on Windows. Static impact analysis can miss dynamic references and aliases.
+Spequi is early. It has been tested with Claude Code and Codex, and with GigaCode CLI on Windows. Permission hooks are new in 0.1.11 and have been checked with simulated hook calls. Static impact analysis can miss dynamic references and aliases.
 See [Security and limits](docs/security.md) for the full list.
 
 Feedback and bug reports are welcome in [Issues](https://github.com/rahulnjs/spequi/issues).

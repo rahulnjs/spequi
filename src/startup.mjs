@@ -3,48 +3,97 @@ import { spawn } from 'node:child_process';
 import { runtime, readJSON } from './files.mjs';
 
 export function openBrowser(url) {
-  const [command, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  const [command, args] =
+    process.platform === 'darwin'
+      ? ['open', [url]]
+      : process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', url]]
+        : ['xdg-open', [url]];
   // The URL is printed too, so a missing opener is not an error.
-  spawn(command, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  spawn(command, args, { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
 }
 
 // Progress behind the full-page loader. Once done it stays done until the server restarts.
 export function createStartup(root, { origin, load, slowMs = 15000 }) {
   const startedAt = Date.now();
-  let specs, specsAt, error, reading, done = false;
+  let specs,
+    specsAt,
+    error,
+    reading,
+    done = false;
   function read() {
     if (specs || reading) return;
     error = null;
-    reading = load().then(data => { specs = data; specsAt = Date.now(); }, failure => { error = failure.message; }).finally(() => { reading = null; });
+    reading = load()
+      .then(
+        (data) => {
+          specs = data;
+          specsAt = Date.now();
+        },
+        (failure) => {
+          error = failure.message;
+        },
+      )
+      .finally(() => {
+        reading = null;
+      });
   }
   async function status() {
     const agent = await readJSON(runtime(root, 'agent.json'));
-    const attached = agent?.at >= startedAt, ready = attached && agent.lastPollAt >= startedAt;
+    const attached = agent?.at >= startedAt,
+      ready = attached && agent.lastPollAt >= startedAt;
     if (specs && ready) done = true;
     const count = (items, word) => `${items.length} ${word}${items.length === 1 ? '' : 's'}`;
     const steps = [
       { name: 'Server started', detail: new URL(origin).host, complete: true },
       { name: 'Project initialized', detail: path.basename(root), complete: true },
-      { name: 'Specs read', detail: specs ? `${count(specs.changes, 'change')}, ${count(specs.specs, 'specification')}` : '', complete: Boolean(specs) },
+      {
+        name: 'Specs read',
+        detail: specs ? `${count(specs.changes, 'change')}, ${count(specs.specs, 'specification')}` : '',
+        complete: Boolean(specs),
+      },
       { name: 'Agent attached', detail: attached ? agent.agent : '', complete: attached },
-      { name: 'Agent ready', detail: '', complete: ready }
+      { name: 'Agent ready', detail: '', complete: ready },
     ];
-    const current = steps.findIndex(step => !step.complete);
+    const current = steps.findIndex((step) => !step.complete);
     const problem = error ? 'error' : specs && !ready && Date.now() - specsAt > slowMs ? 'slow' : null;
     return {
-      done, problem, error,
-      title: done ? 'Opening your workspace' : problem === 'error' ? 'Spequi couldn’t finish starting' : problem === 'slow' ? 'Waiting for your agent' : 'Starting Spequi',
-      steps: steps.map(({ complete, ...step }, index) => ({ ...step, state: complete ? 'done' : index === current ? error ? 'fail' : problem || 'now' : 'next' }))
+      done,
+      problem,
+      error,
+      title: done
+        ? 'Opening your workspace'
+        : problem === 'error'
+          ? 'Spequi couldn’t finish starting'
+          : problem === 'slow'
+            ? 'Waiting for your agent'
+            : 'Starting Spequi',
+      steps: steps.map(({ complete, ...step }, index) => ({
+        ...step,
+        state: complete ? 'done' : index === current ? (error ? 'fail' : problem || 'now') : 'next',
+      })),
     };
   }
   return {
-    read, status,
-    skip() { done = true; },
-    async finished() { if (!done) { read(); await status(); } return done; }
+    read,
+    status,
+    skip() {
+      done = true;
+    },
+    async finished() {
+      if (!done) {
+        read();
+        await status();
+      }
+      return done;
+    },
   };
 }
 
-const logo = '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"/></svg>';
+const logo =
+  '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"/></svg>';
 // The page reads as a short spec that checks itself off; only the dots and connecting line move.
 const styles = `body{display:flex;flex-direction:column;height:100dvh;background:var(--surface)}
 .topbar{flex:none;justify-content:flex-start}

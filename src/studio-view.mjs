@@ -6,136 +6,172 @@ import { renderPlanMarkdown } from './studio-documents.mjs';
 import { renderReviewMarkdown, renderDocumentDiscussion } from './document-view.mjs';
 import { documentHash, artifactReviewID, listComments, isCommentableArtifact } from './review-store.mjs';
 import { renderReviewContext } from './review-view.mjs';
-import { hasVerificationReport } from './verification.mjs';
-import { renderCreation, renderPlanningCard } from './creation-view.mjs';
-import { changeBranch } from './branches.mjs';
+import { renderCreation } from './creation-view.mjs';
+import { renderWorkflow } from './workflow-view.mjs';
+import { conversation, planningCard } from './conversation-view.mjs';
 
-const stages = [['shape', 'Plan'], ['finish', 'Workflow']];
-const labels = { 'commit-message': 'Commit message', explore: 'Question', 'revise-plan': 'Spec revision', 'update-specs': 'Review feedback', 'plan-next': 'Next artifact', propose: 'Full plan', preview: 'Implementation preview', verify: 'Implementation verification', archive: 'Archive', 'sync-specs': 'Sync specifications', 'create-change': 'New change', 'start-plan': 'New spec', impact: 'File impact' };
-const statusLabel = value => ({ queued: 'Waiting for agent', running: 'Working', 'awaiting-input': 'Your answer is needed', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' }[value] || value);
+const stages = [
+  ['shape', 'Plan'],
+  ['finish', 'Workflow'],
+];
 const feedback = '<div data-lifecycle-feedback role="status" aria-live="polite"></div>';
-const fields = (action, change) => `<input type="hidden" name="action" value="${e(action)}"><input type="hidden" name="change" value="${e(change)}">`;
+const fields = (action, change) =>
+  `<input type="hidden" name="action" value="${e(action)}"><input type="hidden" name="change" value="${e(change)}">`;
 
 function documentDescription(text = '') {
   const section = text.match(/^#{1,6}\s+(?:Purpose|Overview|Why|Summary)\s*\r?\n+([\s\S]*?)(?=\n#{1,6}\s|$)/im)?.[1] || text;
-  const paragraph = section.split(/\r?\n\s*\r?\n/).map(part => part.trim()).find(part => part && !/^(?:#|```|<!--|[-*]\s|\|)/.test(part)) || 'Open this planning document.';
-  const description = paragraph.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/<[^>]*>|[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  const paragraph =
+    section
+      .split(/\r?\n\s*\r?\n/)
+      .map((part) => part.trim())
+      .find((part) => part && !/^(?:#|```|<!--|[-*]\s|\|)/.test(part)) || 'Open this planning document.';
+  const description = paragraph
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/<[^>]*>|[*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return description.length > 180 ? `${description.slice(0, 177)}…` : description;
-}
-
-function question(job, item) {
-  const waiting = job.status === 'awaiting-input' && !item.answeredAt && item.id === job.questions.at(-1).id;
-  return `<section class="studio-question" ${waiting ? `data-studio-question="${e(item.id)}" tabindex="-1" aria-labelledby="studio-question-${e(item.id)}"` : ''}><p class="studio-question-text" id="studio-question-${e(item.id)}">${e(item.message)}</p>${item.answeredAt ? `<div class="studio-answer"><strong>Your answer</strong><p>${e(item.answer)}</p></div>` : waiting ? `<form data-lifecycle-form id="studio-answer-${item.id}" action="/api/lifecycle/jobs/${job.id}/reply" method="post"><input type="hidden" name="questionId" value="${item.id}">${item.options.map(option => `<label class="studio-choice"><input type="radio" name="choice" value="${e(option)}"><span>${e(option)}</span></label>`).join('')}<label for="studio-reply-${item.id}">${item.options.length ? 'Additional context (optional)' : 'Your answer'}</label><textarea id="studio-reply-${item.id}" name="answer" rows="3" maxlength="6000" ${item.options.length ? '' : 'required'}></textarea><button class="button primary" type="submit">Reply & continue</button>${feedback}</form>` : '<p class="muted">This request is no longer waiting for a reply.</p>'}</section>`;
-}
-
-export function jobQuestions(job) { return (job.questions || []).map(item => question(job, item)).join(''); }
-
-export function planningCard(job, agent, icon) { return renderPlanningCard(job, { agent, icon, question, markdown }); }
-
-export function conversation(jobs, agent = {}, icon = () => '') {
-  const visible = jobs.filter(job => !job.hiddenAt);
-  if (!visible.length) return `<div class="studio-thread-placeholder">${icon('comment')}<strong>No conversation yet</strong><p>Questions, replies and updates for this change will appear here.</p></div>`;
-  const pendingJobs = visible.filter(job => ['queued', 'running', 'awaiting-input'].includes(job.status));
-  const current = pendingJobs.length ? pendingJobs : [visible[0]];
-  const previous = visible.filter(job => !current.includes(job));
-  const render = (job, historical = false) => {
-    const pending = ['queued', 'running', 'awaiting-input'].includes(job.status);
-    const active = ['queued', 'running'].includes(job.status);
-    const ownerConnected = agent.queue?.active?.id === job.id ? agent.queue.active.ownerConnected : agent.connected;
-    const title = job.status === 'queued' ? agent.queue?.status === 'blocked' ? 'Queue needs attention' : agent.queue?.active ? 'Waiting for the current request' : 'Waiting for your agent' : ownerConnected ? job.preparing ? 'Preparing the isolated workspace' : 'Agent is working' : 'Your request is in progress';
-    const latest = !ownerConnected && job.status === 'running' ? 'This can take a few minutes. The result will appear here when ready. Your CLI may be waiting for a permission or another action.' : job.logs.at(-1)?.message || 'Progress will appear here as the agent works.';
-    const progress = active ? `<div class="studio-progress" role="status"><span class="studio-progress-indicator" ${ownerConnected && job.status === 'running' ? 'data-working' : ''} aria-hidden="true"></span><div><strong>${e(title)}</strong><p>${e(latest)}</p><p class="studio-cli-hint">${ownerConnected && job.status === 'running' ? 'If progress pauses, check your CLI for permissions or other actions waiting for you.' : ''}</p><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></div></div>` : '';
-    const body = `${job.message || job.attachments?.length ? `<div class="studio-message studio-user"><strong>You</strong><p>${e(job.message)}</p>${(job.attachments || []).map(file => `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer">${/^image\/(png|jpeg|webp)$/.test(file.type) ? `<img src="${e(file.url)}" alt="${e(file.name)}">` : ''}<span>${e(file.name)}</span></a>`).join('')}</div>` : ''}<div class="studio-message studio-agent"><div class="studio-message-heading"><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))}</span></div>${jobQuestions(job)}${progress}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}${pending ? `<form data-lifecycle-form id="studio-cancel-${job.id}" action="/api/jobs/${job.id}/cancel" method="post" ${job.status === 'running' ? `data-studio-stalled-action data-request-owner="${e(job.id)}" ${ownerConnected ? 'hidden' : ''}` : ''}><button type="submit" class="button">${job.status === 'running' ? 'End request' : 'Cancel request'}</button>${job.status === 'running' ? `<p class="studio-blocker">${job.origin ? 'The local preview worker stopped. End this request to continue.' : 'Stop the old agent in your coding tool first. Ending this request does not stop that process or undo its edits.'}</p>` : ''}${feedback}</form>` : ''}</div>`;
-    return `<section class="studio-exchange" id="studio-job-${job.id}">${historical ? `<details class="studio-history" id="studio-history-${job.id}"><summary><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))} · ${e(new Date(job.updatedAt).toLocaleTimeString())}</span></summary>${body}</details>` : body}</section>`;
-  };
-  const history = previous.length ? `<details class="studio-request-history" id="studio-request-history"><summary>${icon('clock')}<strong>History</strong><span>${previous.length}</span>${icon('chevron')}</summary><div class="studio-history-list">${previous.slice(0, 20).map(job => render(job, true)).join('')}${previous.length > 20 ? '<button type="button" class="text-button" data-requests-toggle>View all requests</button>' : ''}</div></details>` : '';
-  return [...current].reverse().map(job => render(job)).join('') + history;
 }
 
 export async function renderStudio({ root, selected, jobs, agent, params = {}, changes = [], draft, getReadiness }, helpers) {
   const { icon, link, badge } = helpers;
-  if (!selected) return renderCreation({jobs,params,agent,changes,draft},{...helpers,card: job => planningCard(job, agent, helpers.icon)});
+  if (!selected)
+    return renderCreation({ jobs, params, agent, changes, draft }, { ...helpers, card: (job) => planningCard(job, agent, helpers.icon) });
   const state = await lifecycleState(root, selected.id, { jobs, selected, getReadiness });
   const stage = stages.some(([id]) => id === params.stage) ? params.stage : 'shape';
-  const base = { change: selected.id, view: 'studio', stage, q: params.q, created: params.created, pane: params.pane === 'conversation' ? 'conversation' : 'document' };
+  const base = {
+    change: selected.id,
+    view: 'studio',
+    stage,
+    q: params.q,
+    created: params.created,
+    pane: params.pane === 'conversation' ? 'conversation' : 'document',
+  };
   const stageLink = (label, values = {}, classes = '', extra = '') => link(label, { ...base, ...values }, classes, extra);
   const action = (name, label, primary = false, id = name) => {
     if (selected.archived) return '';
     const option = state.actions[name];
     return `<div class="studio-action"><form data-lifecycle-form id="studio-action-${e(id)}" action="/api/lifecycle/actions" method="post">${fields(name, selected.id)}<button type="submit" class="button ${primary ? 'primary' : ''}" ${option?.enabled ? '' : 'disabled'}>${e(label || option?.label || name)}</button>${feedback}</form>${option?.reason ? `<p class="studio-blocker">${e(option.reason)}</p>` : ''}</div>`;
   };
-  let canvas = '', toolbar = '', footer = '', selectedPlan = '', followComplete = false, planningReview = '', pushBack = '';
+  let canvas = '',
+    toolbar = '',
+    footer = '',
+    selectedPlan = '',
+    followComplete = false,
+    planningReview = '',
+    pushBack = '';
   if (stage === 'shape') {
     const versions = await planVersions(root, selected, jobs);
-    const current = versions.current?.documents || {}, previous = versions.previous?.documents || {};
+    const current = versions.current?.documents || {},
+      previous = versions.previous?.documents || {};
     const documents = [...new Set([...Object.keys(current), ...Object.keys(previous)])];
-    const following = state.jobs.find(job => job.id === params.follow && ['plan-next', 'propose'].includes(job.action) && job.status === 'completed');
-    const followedFile = following && versions.current?.hash === following.planAfter?.hash ? documents.find(name => !(name in previous)) || documents.find(name => current[name] !== previous[name]) : '';
+    const following = state.jobs.find(
+      (job) => job.id === params.follow && ['plan-next', 'propose'].includes(job.action) && job.status === 'completed',
+    );
+    const followedFile =
+      following && versions.current?.hash === following.planAfter?.hash
+        ? documents.find((name) => !(name in previous)) || documents.find((name) => current[name] !== previous[name])
+        : '';
     followComplete = Boolean(following && state.readiness);
     // A finished plan opens on its tasks; pushing is a separate, explicit Review step.
-    const tasks = state.readiness?.planningComplete && (following || !params.plan) && documents.find(name => name === 'tasks.md');
-    const file = tasks || followedFile || (documents.includes(params.plan) ? params.plan : params.created === '1' ? documents.find(name => name === 'proposal.md') || documents[0] : documents.find(name => name.startsWith('specs/')) || documents[0]);
+    const tasks = state.readiness?.planningComplete && (following || !params.plan) && documents.find((name) => name === 'tasks.md');
+    const file =
+      tasks ||
+      followedFile ||
+      (documents.includes(params.plan)
+        ? params.plan
+        : params.created === '1'
+          ? documents.find((name) => name === 'proposal.md') || documents[0]
+          : documents.find((name) => name.startsWith('specs/')) || documents[0]);
     selectedPlan = file || '';
     const changes = versions.previous ? planChanges(previous, current) : [];
     const newSpec = params.created === '1';
     const compare = !newSpec && params.compare === '1' && Boolean(versions.previous);
-    const files = state.readiness?.artifacts.filter(item => item.status !== 'skipped').map(item => {
-      const paths = state.readiness.artifactPaths[item.id]?.existingOutputPaths || [];
-      return documents.filter(name => paths.some(output => output.replaceAll('\\', '/').endsWith('/' + name)));
-    }).find(files => files.includes(file)) || documents;
-    const fileHint = files.every(name => name.startsWith('specs/')) ? 'OpenSpec stores each capability in specs/<capability>/spec.md. Select one to review its requirement changes and scenarios.' : 'OpenSpec separates proposals, design, tasks, and capability specs. Select a document to review that part of the plan.';
-    const fileLabel = name => name.replace(/^specs\//, '').replace(/\/spec\.md$/, '').replace(/\.md$/, '');
-    const displayLabel = name => fileLabel(name).replace(/[-_]/g, ' ').replace(/^./, letter => letter.toUpperCase());
-    const filePicker = files.length > 1 ? `<div class="studio-artifact-file-picker"><button type="button" id="studio-plan-file" popovertarget="studio-plan-files" aria-controls="studio-plan-files" aria-expanded="false" aria-label="Choose planning document" aria-describedby="studio-plan-files-help" title="${e(file)}">${icon('file')}<span>${e(displayLabel(file))}</span>${icon('down')}</button><nav id="studio-plan-files" class="studio-artifact-file-menu" popover="auto" data-dropdown-panel aria-label="Planning documents">${files.map(name => stageLink(`<span class="studio-artifact-option-copy"><strong class="studio-artifact-option-heading"><span class="studio-artifact-folder">${e(name.slice(0, name.lastIndexOf('/') + 1))}</span><span class="studio-artifact-filename">${e(name.split('/').at(-1))}</span></strong><small>${e(documentDescription(current[name] ?? previous[name]))}</small></span><span class="studio-artifact-choice-state">${name === file ? icon('check') : ''}</span>`, { plan: name, compare: params.compare }, name === file ? 'selected' : '', `aria-label="${e(name)}" data-dropdown-choice hx-sync="#workspace:replace"${name === file ? ' aria-current="page"' : ''}`)).join('')}<p class="studio-artifact-file-help" id="studio-plan-files-help">${e(fileHint)}</p></nav></div>` : '';
+    const files =
+      state.readiness?.artifacts
+        .filter((item) => item.status !== 'skipped')
+        .map((item) => {
+          const paths = state.readiness.artifactPaths[item.id]?.existingOutputPaths || [];
+          return documents.filter((name) => paths.some((output) => output.replaceAll('\\', '/').endsWith('/' + name)));
+        })
+        .find((files) => files.includes(file)) || documents;
+    const fileHint = files.every((name) => name.startsWith('specs/'))
+      ? 'OpenSpec stores each capability in specs/<capability>/spec.md. Select one to review its requirement changes and scenarios.'
+      : 'OpenSpec separates proposals, design, tasks, and capability specs. Select a document to review that part of the plan.';
+    const fileLabel = (name) =>
+      name
+        .replace(/^specs\//, '')
+        .replace(/\/spec\.md$/, '')
+        .replace(/\.md$/, '');
+    const displayLabel = (name) =>
+      fileLabel(name)
+        .replace(/[-_]/g, ' ')
+        .replace(/^./, (letter) => letter.toUpperCase());
+    const filePicker =
+      files.length > 1
+        ? `<div class="studio-artifact-file-picker"><button type="button" id="studio-plan-file" popovertarget="studio-plan-files" aria-controls="studio-plan-files" aria-expanded="false" aria-label="Choose planning document" aria-describedby="studio-plan-files-help" title="${e(file)}">${icon('file')}<span>${e(displayLabel(file))}</span>${icon('down')}</button><nav id="studio-plan-files" class="studio-artifact-file-menu" popover="auto" data-dropdown-panel aria-label="Planning documents">${files.map((name) => stageLink(`<span class="studio-artifact-option-copy"><strong class="studio-artifact-option-heading"><span class="studio-artifact-folder">${e(name.slice(0, name.lastIndexOf('/') + 1))}</span><span class="studio-artifact-filename">${e(name.split('/').at(-1))}</span></strong><small>${e(documentDescription(current[name] ?? previous[name]))}</small></span><span class="studio-artifact-choice-state">${name === file ? icon('check') : ''}</span>`, { plan: name, compare: params.compare }, name === file ? 'selected' : '', `aria-label="${e(name)}" data-dropdown-choice hx-sync="#workspace:replace"${name === file ? ' aria-current="page"' : ''}`)).join('')}<p class="studio-artifact-file-help" id="studio-plan-files-help">${e(fileHint)}</p></nav></div>`
+        : '';
     toolbar = filePicker ? `<div class="studio-artifact-navigation">${filePicker}</div>` : '';
-    const summary = changes.length ? `<details class="studio-change-summary" id="studio-change-summary"><summary>${changes.length} ${changes.length === 1 ? 'document changed' : 'documents changed'} in this revision</summary><ul>${changes.map(item => `<li>${stageLink(e(item.file), { stage: 'shape', plan: item.file, compare: params.compare })}<span>${e(item.type)} · +${item.additions} −${item.deletions}</span></li>`).join('')}</ul><p>Highlights mark changed sections.</p><button type="button" class="text-button" data-studio-change-jump>Show first changed section</button></details>` : '';
-    const notice = versions.pending ? '<p class="studio-notice">The agent is updating the plan. The last retained version remains visible until the request finishes.</p>' : versions.failed ? '<p class="studio-notice studio-error">The last planning request failed. Current files may include unfinished edits; review them before continuing.</p>' : '';
-    const artifactPath = selected.files.find(name => name.endsWith('/' + file));
-    const artifact = file in current && isCommentableArtifact(selected, artifactPath) ? { file: artifactPath, kind: 'artifact', sourceHash: documentHash(current[file]) } : null;
+    const summary = changes.length
+      ? `<details class="studio-change-summary" id="studio-change-summary"><summary>${changes.length} ${changes.length === 1 ? 'document changed' : 'documents changed'} in this revision</summary><ul>${changes.map((item) => `<li>${stageLink(e(item.file), { stage: 'shape', plan: item.file, compare: params.compare })}<span>${e(item.type)} · +${item.additions} −${item.deletions}</span></li>`).join('')}</ul><p>Highlights mark changed sections.</p><button type="button" class="text-button" data-studio-change-jump>Show first changed section</button></details>`
+      : '';
+    const notice = versions.pending
+      ? '<p class="studio-notice">The agent is updating the plan. The last retained version remains visible until the request finishes.</p>'
+      : versions.failed
+        ? '<p class="studio-notice studio-error">The last planning request failed. Current files may include unfinished edits; review them before continuing.</p>'
+        : '';
+    const artifactPath = selected.files.find((name) => name.endsWith('/' + file));
+    const artifact =
+      file in current && isCommentableArtifact(selected, artifactPath)
+        ? { file: artifactPath, kind: 'artifact', sourceHash: documentHash(current[file]) }
+        : null;
     const allNotes = artifact ? await listComments(root, artifactReviewID(selected.id)) : [];
-    const notes = allNotes.filter(note => note.file === artifactPath);
-    const document = file in current ? artifact ? `<div data-document-content data-source-hash="${artifact.sourceHash}"><article class="prose studio-document document-prose">${renderReviewMarkdown(current[file], { sourceHash: artifact.sourceHash, comments: notes, icon, previous: versions.previous ? previous[file] || '' : undefined })}</article></div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes }, { icon })}` : `<article class="prose studio-document">${renderPlanMarkdown(current[file], versions.previous ? previous[file] || '' : undefined)}</article>` : '<p class="studio-empty">This document was removed from the current revision.</p>';
-    if (artifact && allNotes.length) planningReview = await renderReviewContext({ root, params: { ...params, view: 'studio' }, selected, context: { result: null }, jobs, agent, artifact, showImpact: false }, helpers);
-    canvas = documents.length ? `${notice}${summary}${compare ? `<div class="studio-comparison"><section><h2>Previous · v${versions.previous.version}</h2><article class="prose studio-document">${file in previous ? markdown(previous[file]) : '<p>This document did not exist in this version.</p>'}</article></section><section><h2>Current · v${versions.current.version}</h2>${document}</section></div>` : document}` : `${notice}<div class="studio-empty"><h1>Plan this change</h1><p>Create the next artifact or generate the full plan, then revise it in the conversation.</p></div>`;
-    footer = state.error ? action('refresh', 'Retry readiness', true) : !state.readiness?.planningComplete ? action('plan-next', state.readiness?.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true) : action('finish-planning', 'Finish planning', true);
+    const notes = allNotes.filter((note) => note.file === artifactPath);
+    const document =
+      file in current
+        ? artifact
+          ? `<div data-document-content data-source-hash="${artifact.sourceHash}"><article class="prose studio-document document-prose">${renderReviewMarkdown(current[file], { sourceHash: artifact.sourceHash, comments: notes, icon, previous: versions.previous ? previous[file] || '' : undefined })}</article></div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes }, { icon })}`
+          : `<article class="prose studio-document">${renderPlanMarkdown(current[file], versions.previous ? previous[file] || '' : undefined)}</article>`
+        : '<p class="studio-empty">This document was removed from the current revision.</p>';
+    if (artifact && allNotes.length)
+      planningReview = await renderReviewContext(
+        { root, params: { ...params, view: 'studio' }, selected, context: { result: null }, jobs, agent, artifact, showImpact: false },
+        helpers,
+      );
+    canvas = documents.length
+      ? `${notice}${summary}${compare ? `<div class="studio-comparison"><section><h2>Previous · v${versions.previous.version}</h2><article class="prose studio-document">${file in previous ? markdown(previous[file]) : '<p>This document did not exist in this version.</p>'}</article></section><section><h2>Current · v${versions.current.version}</h2>${document}</section></div>` : document}`
+      : `${notice}<div class="studio-empty"><h1>Plan this change</h1><p>Create the next artifact or generate the full plan, then revise it in the conversation.</p></div>`;
+    footer = state.error
+      ? action('refresh', 'Retry readiness', true)
+      : !state.readiness?.planningComplete
+        ? action('plan-next', state.readiness?.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true)
+        : action('finish-planning', 'Finish planning', true);
     canvas += `<details class="studio-more" id="studio-planning-tools"><summary>Planning actions</summary><div class="studio-actions">${action('plan-next')}${action('propose')}${action('refresh', 'Refresh readiness')}</div></details>`;
-    if (state.readiness?.planningComplete && !selected.archived) footer = stageLink(`Review ${icon('arrow')}`, { stage: 'shape', plan: 'publish' }, 'button primary');
+    if (state.readiness?.planningComplete && !selected.archived)
+      footer = stageLink(`Review ${icon('arrow')}`, { stage: 'shape', plan: 'publish' }, 'button primary');
     if (state.readiness?.planningComplete && params.plan === 'publish' && !following) {
       pushBack = stageLink('Back to tasks', { stage: 'shape', plan: documents.includes('tasks.md') ? 'tasks.md' : documents[0] }, 'button');
-      selectedPlan = 'publish'; toolbar = ''; planningReview = '';
+      selectedPlan = 'publish';
+      toolbar = '';
+      planningReview = '';
       canvas = `<section class="studio-plan-ready" aria-labelledby="studio-plan-ready-title"><h1 id="studio-plan-ready-title">Push spec files</h1><p>Keep your proposal, specs, design and tasks together in your Git repository.</p>${await renderPlanGit(root, selected, Boolean(state.pending), icon, true)}</section>`;
       footer = action('finish-planning', 'Finish planning');
     }
-
-
   } else {
-    const validation = state.validation;
-    const report = state.jobs.find(job => job.action === 'verify' && job.status === 'completed');
-    const reportReady = Boolean(report && hasVerificationReport(report.result));
-    const branch = await changeBranch(root, selected.id);
-    const stepCommands = { 1: ['Agent skills', 'openspec-propose · openspec-update-change'], 2: ['Agent skill, then review in Spequi', 'openspec-apply-change'], 3: ['Local command', `openspec validate ${selected.id} --type change --strict --json --no-interactive`], 4: ['Agent skill or read-only comparison', 'openspec-verify-change'], 5: ['Agent skill', 'openspec-sync-specs'], 6: ['Agent skill', 'openspec-archive-change'] };
-    const step = (number, title, description, status, body) => {
-      if (state.building) status = number === 1 ? state.readiness?.planningComplete ? 'Ready to finish' : 'In progress' : 'Awaiting plan';
-      const tone = ['Complete', 'Applied', 'Archived', 'Ready to finish'].includes(status) ? 'success' : ['In progress', 'Generating', 'Ready to review', 'Next'].includes(status) ? 'blue' : ['Awaiting plan', 'Run again'].includes(status) ? 'workflow-status-waiting' : status === 'Report missing' ? 'workflow-status-error' : '';
-      return `<li class="workflow-step" data-step-state="${status === 'Complete' || status === 'Applied' || status === 'Archived' ? 'complete' : 'pending'}"><span class="workflow-step-number" aria-hidden="true">${number}</span><section><div class="workflow-step-heading"><div class="workflow-step-title"><h2>${title}</h2><code class="workflow-command-label" title="${e(stepCommands[number][1])}">${e({1:'/opsx-propose',2:'/opsx-apply',3:'openspec validate',4:'/opsx-verify',5:'/opsx-sync',6:'/opsx-archive'}[number])}</code></div>${badge(status, tone)}</div><p>${description}</p><div class="workflow-step-actions">${body}</div></section></li>`;
-    };
-    const publishPlan = state.readiness?.planningComplete ? await renderPlanGit(root, selected, Boolean(state.pending), icon) : '';
-    const planStatus = selected.archived || state.readiness?.planningComplete ? 'Complete' : 'In progress';
-    const planLink = link('Open planning documents', { change: selected.id, view: 'rendered', doc: selected.files.find(file => file.endsWith('/proposal.md')) || selected.files[0] }, 'button');
-    const diffLink = state.building ? '<button type="button" class="button" disabled>Open Files</button><p class="studio-blocker">Finish planning before reviewing file changes.</p>' : link(state.result?.applied ? 'Review applied changes' : state.result ? 'Review file diff' : 'Open Files', { change: selected.id, view: 'preview' }, 'button');
-    const validationBody = validation ? `<p>${badge(validation.stale ? selected.archived ? 'Saved validation · earlier plan' : 'Plan changed; run again' : validation.valid ? 'Specification valid' : 'Findings to review', validation.valid && !validation.stale ? 'success' : '')}</p><time>${e(new Date(validation.checkedAt).toLocaleString())}</time>${validation.issues.length ? `<ul>${validation.issues.map(item => `<li>${e(item.level || item.severity || 'Finding')}: ${e(item.message || '')}</li>`).join('')}</ul>` : ''}` : '';
-    const reportStale = report && (state.previewStale || state.result?.appliedAt && report.updatedAt < state.result.appliedAt || state.jobs.some(job => ['start-plan', 'propose', 'plan-next', 'revise-plan', 'update-specs', 'sync-specs'].includes(job.action) && job.status === 'completed' && job.updatedAt > report.updatedAt));
-    const reportBody = report && !reportReady ? `<p class="workflow-report-missing" role="status">${selected.archived ? 'No substantive report was saved for this run.' : 'The earlier run returned no report content. Run Check implementation again to get findings and inspected scope.'}</p>` : report ? `<details class="workflow-report" id="workflow-verification"><summary>${selected.archived ? 'Read saved verification report' : reportStale ? 'Earlier report · run again after changes' : 'Read verification report'}</summary><div class="prose studio-document">${markdown(report.result || 'Report completed without a summary.')}</div></details>` : '';
-    const branchForm = selected.archived ? '' : `<details class="workflow-branch" id="workflow-branch"><summary>${icon('git')}<span>Branch: <strong>${e(branch || 'current branch')}</strong></span>${icon('chevron')}</summary><form id="change-branch-form" data-lifecycle-form action="/api/change-branch" method="post"><input type="hidden" name="change" value="${e(selected.id)}"><label for="change-branch">Git branch (optional)</label><div><input id="change-branch" name="branch" maxlength="200" value="${e(branch)}" placeholder="feature/change-name" ${state.pending ? 'disabled' : ''}><button type="submit" class="button" ${state.pending ? 'disabled' : ''}>Save branch</button></div><p>The agent creates or switches to this branch before starting any request, including planning. Existing branches require confirmation.</p>${feedback}</form></details>`;
-    canvas = `<article class="studio-finish workflow-guide"><h1>${selected.archived ? 'Change archived' : 'From plan to finished change'}</h1><p>Plan first, review the proposed code, then apply it. Validation and verification are optional. Each step shows the command or agent skill it uses.</p>${branchForm}<ol class="workflow-steps">${step(1, 'Prepare the plan', 'Define what should change in the proposal, specs, design and tasks. Planning stops before application code is changed.', planStatus, planLink + publishPlan)}${step(2, 'Generate, review and apply', 'Generate the spec’s file changes in an isolated copy. Review the diff and its spec references, then apply when ready.', state.result?.applied ? 'Applied' : state.result ? 'Ready to review' : state.pending?.action === 'preview' ? 'Generating' : 'Next', diffLink)}${step(3, 'Validate the specification', 'Optional. Check the planning documents for OpenSpec format and consistency. This does not test application behavior.', validation && !validation.stale && validation.valid ? 'Complete' : 'Optional', validationBody + action('validate', validation ? 'Run validation again' : 'Validate specification'))}${step(4, 'Verify the implementation', 'Optional. Ask your agent to compare the implementation against the plan and report gaps. This runs only when you request it.', selected.archived && reportReady ? 'Recorded' : reportReady && !reportStale ? 'Complete' : report && !reportReady ? 'Report missing' : reportStale ? 'Run again' : 'Optional', reportBody + action('verify', 'Check implementation'))}${step(5, 'Sync the specifications', 'Optional before archive. Merge this change’s requirements into the project’s main specs while keeping the change active.', state.jobs.some(job => job.action === 'sync-specs' && job.status === 'completed') ? 'Complete' : 'Optional', action('sync-specs'))}${step(6, 'Archive the change', 'Close the change when the work is complete. The archive workflow reviews task completion and spec conflicts before proceeding.', selected.archived ? 'Archived' : 'Finish', `${state.actions.archive?.enabled ? action('archive', 'Archive change') : state.actions['archive-override']?.enabled ? `${action('archive-override', 'Archive change')}<p class="studio-blocker">Some tasks are unfinished. Your agent will review them and ask before archiving.</p>` : action('archive', 'Archive change')}`)}</ol></article>`;
-    footer = state.building ? state.readiness?.planningComplete ? action('finish-planning', 'Finish planning', true) : '<p>Complete the planning documents to unlock the next steps.</p>' : selected.archived ? '<p>Archived documents and conversation remain available.</p>' : '<p>Choose a step above. Checks run only when you request them.</p>';
-
+    ({ canvas, footer } = await renderWorkflow({ root, selected, state }, { icon, link, badge, action }));
   }
   if (state.pending) footer = '<button type="button" class="button" data-studio-conversation-jump>View progress</button>';
   const latestQuestion = state.pending?.status === 'awaiting-input';
   const revisionAction = selected.files.length ? 'revise-plan' : 'plan-next';
   const composer = `<form ${state.pending || selected.archived ? 'hidden' : ''} class="studio-composer" data-attachment-scope="${artifactReviewID(selected.id)}" data-preview="${artifactReviewID(selected.id)}" data-file="conversation" data-attachment-blocked="${Boolean(state.pending || selected.archived || state.error)}" data-lifecycle-form data-studio-composer id="studio-composer" action="/api/lifecycle/actions" method="post">${fields(revisionAction, selected.id)}<label for="studio-message">Describe a revision or ask about this change</label><div class="studio-message-box"><textarea name="message" id="studio-message" rows="2" maxlength="12000" required ${selected.archived || state.pending ? 'disabled' : ''} placeholder="Describe what should change in the plan…" aria-describedby="studio-paste-hint"></textarea><p class="attachment-paste-hint" id="studio-paste-hint">Paste images here, or attach files.</p><div class="comment-image-drafts" data-comment-images></div><div data-composer-feedback role="status" aria-live="polite"></div><div class="studio-composer-end"><fieldset ${selected.archived || state.pending ? 'disabled' : ''}><legend>Conversation intent</legend><label><input type="radio" name="intent" value="${revisionAction}" checked><span>${icon('file')}Revise spec</span></label><label><input type="radio" name="intent" value="explore"><span>${icon('comment')}Ask a question</span></label></fieldset><div class="studio-send-actions"><button type="button" class="comment-image-add" data-comment-image-choose aria-label="Attach files" ${selected.archived || state.pending || state.error ? 'disabled' : ''} title="Attach files or paste text and images">${icon('attachment')}<span>Attach files</span></button><input type="file" data-comment-image-input multiple hidden><button type="submit" class="button primary" ${selected.archived || state.pending || state.error ? 'disabled' : ''}>Send ${icon('arrow')}</button></div></div></div>${state.error || selected.archived || state.pending ? `<p class="studio-blocker">${e(state.error || (selected.archived ? 'This change is archived and read-only.' : 'Answer or finish the current request before sending another message.'))}</p>` : ''}${feedback}</form>`;
 
-  const header = draft?.creationId ? `<div class="studio-flow-controls"><button type="button" class="button danger" data-draft-delete="${e(draft.id)}" data-has-plan="true">Delete draft</button></div>` : '';
-  return { header, plan: selectedPlan, followComplete, content: `<section class="studio" id="studio" data-studio data-readiness-pending="${!selected.archived && !state.readiness && !state.error}" data-awaiting-input="${latestQuestion}" data-stage="${stage}" data-pane="${base.pane}"><nav class="studio-mobile-panes" aria-label="Studio panes"><button type="button" data-studio-pane="document" aria-pressed="${base.pane === 'document'}">Document</button><button type="button" data-studio-pane="conversation" aria-pressed="${base.pane === 'conversation'}">Conversation${latestQuestion ? ' · Answer needed' : ''}</button></nav><div class="studio-body" id="studio-body"><section class="studio-canvas" aria-label="${e(stages.find(([id]) => id === stage)[1])} canvas">${toolbar ? `<div class="studio-canvas-toolbar">${toolbar}</div>` : ''}<div class="studio-canvas-body" id="studio-canvas-body">${canvas}</div></section><aside class="studio-conversation" aria-label="Change conversation"><header><div><h2>Conversation</h2><span data-lifecycle-agent-caption>${latestQuestion ? 'Your answer is needed' : agent.connected ? 'Same agent session' : 'Requests wait for your agent'}</span></div><button type="button" class="button studio-expand" data-studio-expand aria-expanded="false" aria-controls="studio-body">${icon('panel')}<span data-studio-expand-label>Expand conversation</span></button></header>${planningReview ? `<details class="studio-review" id="studio-review"><summary>${icon('comment')}Planning comments</summary>${planningReview}</details>` : ''}<div class="studio-thread" id="studio-thread">${conversation(state.jobs, agent, icon)}</div>${composer}</aside></div><footer class="studio-footer"><div>${pushBack && !state.pending ? pushBack : footer.includes('plan=publish') ? '<strong>Your plan is ready</strong><span>Check the tasks, then review the spec files before pushing.</span>' : `<strong>${latestQuestion ? 'Reply in the conversation to continue' : stage === 'shape' || state.building ? 'Finish planning to open Review' : selected.archived ? 'This change is archived' : 'Finish at your own pace'}</strong><span ${latestQuestion ? 'hidden' : ''}>${state.pending ? 'The current request and its progress stay in the conversation.' : stage === 'shape' || state.building ? 'Planning documents are ready when all required artifacts have been created.' : 'Validation and verification are optional, separate actions.'}</span>`}</div>${latestQuestion ? '<button type="button" class="button primary" data-studio-question-jump>Answer question</button>' : footer}<div class="studio-footer-feedback" id="studio-action-feedback" role="status" aria-live="polite"></div></footer></section>` };
+  const header = draft?.creationId
+    ? `<div class="studio-flow-controls"><button type="button" class="button danger" data-draft-delete="${e(draft.id)}" data-has-plan="true">Delete draft</button></div>`
+    : '';
+  return {
+    header,
+    plan: selectedPlan,
+    followComplete,
+    content: `<section class="studio" id="studio" data-studio data-readiness-pending="${!selected.archived && !state.readiness && !state.error}" data-awaiting-input="${latestQuestion}" data-stage="${stage}" data-pane="${base.pane}"><nav class="studio-mobile-panes" aria-label="Studio panes"><button type="button" data-studio-pane="document" aria-pressed="${base.pane === 'document'}">Document</button><button type="button" data-studio-pane="conversation" aria-pressed="${base.pane === 'conversation'}">Conversation${latestQuestion ? ' · Answer needed' : ''}</button></nav><div class="studio-body" id="studio-body"><section class="studio-canvas" aria-label="${e(stages.find(([id]) => id === stage)[1])} canvas">${toolbar ? `<div class="studio-canvas-toolbar">${toolbar}</div>` : ''}<div class="studio-canvas-body" id="studio-canvas-body">${canvas}</div></section><aside class="studio-conversation" aria-label="Change conversation"><header><div><h2>Conversation</h2><span data-lifecycle-agent-caption>${latestQuestion ? 'Your answer is needed' : agent.connected ? 'Same agent session' : 'Requests wait for your agent'}</span></div><button type="button" class="button studio-expand" data-studio-expand aria-expanded="false" aria-controls="studio-body">${icon('panel')}<span data-studio-expand-label>Expand conversation</span></button></header>${planningReview ? `<details class="studio-review" id="studio-review"><summary>${icon('comment')}Planning comments</summary>${planningReview}</details>` : ''}<div class="studio-thread" id="studio-thread">${conversation(state.jobs, agent, icon)}</div>${composer}</aside></div><footer class="studio-footer"><div>${pushBack && !state.pending ? pushBack : footer.includes('plan=publish') ? '<strong>Your plan is ready</strong><span>Check the tasks, then review the spec files before pushing.</span>' : `<strong>${latestQuestion ? 'Reply in the conversation to continue' : stage === 'shape' || state.building ? 'Finish planning to open Review' : selected.archived ? 'This change is archived' : 'Finish at your own pace'}</strong><span ${latestQuestion ? 'hidden' : ''}>${state.pending ? 'The current request and its progress stay in the conversation.' : stage === 'shape' || state.building ? 'Planning documents are ready when all required artifacts have been created.' : 'Validation and verification are optional, separate actions.'}</span>`}</div>${latestQuestion ? '<button type="button" class="button primary" data-studio-question-jump>Answer question</button>' : footer}<div class="studio-footer-feedback" id="studio-action-feedback" role="status" aria-live="polite"></div></footer></section>`,
+  };
 }
