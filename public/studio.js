@@ -1,4 +1,15 @@
 (() => {
+  // Suggest a change name from the idea until the name is typed by hand.
+  const filler = new Set('a an and app are be can could for from have i in is it its like me my need of on or our please should so that the there this to us want we when with would you'.split(' '));
+  document.addEventListener('input', event => {
+    const name = document.getElementById('studio-change-name');
+    if (!name) return;
+    if (event.target === name) { delete name.dataset.suggested; name.dataset.typed = name.value ? 'yes' : ''; return; }
+    if (event.target.id !== 'studio-idea' || name.dataset.typed || name.value && name.value !== name.dataset.suggested) return;
+    const words = (event.target.value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || []).filter(word => !filler.has(word));
+    while (words.length && !/^[a-z]/.test(words[0])) words.shift();
+    name.value = name.dataset.suggested = words.slice(0, 4).join('-').slice(0, 80).replace(/-$/, '');
+  });
   const locations = new Map(), positions = new Map();
   let pendingFileNavigation = null;
   const workspace = () => document.getElementById('workspace');

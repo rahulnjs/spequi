@@ -4,6 +4,15 @@
   host.setAttribute('aria-label', 'Permission requests'); host.setAttribute('aria-live', 'polite');
   document.body.append(host);
   const cards = new Map();
+  let asking = 0;
+  // A count in the tab title shows that something is waiting while you work elsewhere.
+  function badge() {
+    if (typeof document.title !== 'string') return;
+    const waiting = cards.size + asking, title = document.title.replace(/^\(\d+\) /, '');
+    document.title = waiting ? `(${waiting}) ${title}` : title;
+  }
+  document.addEventListener('agent-status', event => { asking = event.detail?.queue?.active?.status === 'awaiting-input' ? 1 : 0; badge(); });
+  document.addEventListener('htmx:afterSwap', badge);
   let latest = 0;
   const confirm = document.createElement('dialog');
   confirm.setAttribute('aria-labelledby', 'auto-allow-title'); confirm.setAttribute('aria-describedby', 'auto-allow-description');
@@ -72,6 +81,7 @@
         }
       }
       host.hidden = !items.length;
+      badge();
     } catch {}
   }
   document.addEventListener('permissions-updated', () => { void refresh(); });

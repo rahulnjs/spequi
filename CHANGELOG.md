@@ -3,6 +3,9 @@
 
 ## Unreleased
 
+- Completed changes fold into their own sidebar group; changes waiting on you come first.
+- New spec suggests the change name from your idea.
+- The browser tab title counts waiting questions and permission requests.
 - Redesign the startup screen as a short spec that checks itself off, with a footer of tips.
 - A finished plan opens on Tasks with a **Review** button; the push screen is simpler, with an icon button to generate the commit message.
 - Redesign the planning screen: one live card with the agent’s one-line summary, timer, inline questions, recent updates and an expandable request.
