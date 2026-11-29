@@ -44,9 +44,15 @@ Typical retained state looks like:
 
 ## Native permission prompts
 
-The ask/input protocol carries Spequi workflow questions and confirmations. It does not receive native file-edit or tool-execution approval events from an arbitrary coding host. Users must answer those permission prompts in the CLI or host that owns them.
+`init` adds a `PermissionRequest` hook (`spequi hook`) to `.claude/settings.local.json`, `.gigacode/settings.json` and `.codex/hooks.json`, keeping other settings. Existing projects need `init` again, and the agent may need a restart to load it.
 
-An integration would need support from that host. For example, [Codex App Server](https://developers.openai.com/codex/app-server/#approvals) exposes command and file-change approval requests to its connected client, while [Claude Code PermissionRequest hooks](https://code.claude.com/docs/en/hooks#permissionrequest) provide a different integration mechanism. Neither is implemented by Spequi’s generic skill connection. Keep the existing host permission controls in effect; never represent an ordinary Spequi reply as a native tool approval.
+- Only the attached session is routed: `agent report`, `wait` and `next` send the CLI's session ID, and the server compares it with the hook's.
+- The request appears in every open workspace tab with **Allow once**, **Always allow** and **Deny**.
+- **Auto-allow for next 5 minutes** (after a confirmation) approves every routed request, including waiting ones. It ends after 5 minutes, when every tab has been closed for 5 seconds, or when the server stops.
+- The hook returns no decision, so the CLI prompts as usual, when the server is not running, no tab is open, the session differs, or nobody answers within 290 seconds. CLI question and plan-exit prompts are never routed.
+- **Always allow** is stored by Spequi in `~/.spequi/permissions/`, matching the same command, the same file, or otherwise identical input. The CLI's own permission rules are not changed. Delete the file to reset.
+- Codex loads project hooks only in a trusted project, after you trust the hook with `/hooks`. A changed hook must be trusted again.
+- Other hosts are not integrated; their approvals stay in the CLI.
 
 ## Reference attachments and plan publication
 

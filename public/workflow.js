@@ -80,6 +80,7 @@
   document.addEventListener('change', event => { const form = event.target.closest('[data-lifecycle-form]'); if (form) remember(form); });
   document.addEventListener('htmx:beforeRequest', () => { for (const form of document.querySelectorAll('[data-lifecycle-form]')) remember(form); });
   document.addEventListener('htmx:afterSwap', restore);
+  document.addEventListener('studio-thread-updated', restore);
   function confirmPlanPublish(form) {
     const dialog = document.getElementById('plan-push-dialog');
     if (!dialog || dialog.open) return Promise.resolve(false);

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { runtime, readJSON, writeJSON, withLock, safeID, within } from './files.mjs';
 import { listJobs, pendingStatuses } from './jobs.mjs';
+import { commentImages } from './review-images.mjs';
 
 const file = (root, id) => runtime(root, 'drafts', `${safeID(id)}.json`);
 export async function listDrafts(root) {
@@ -9,13 +10,14 @@ export async function listDrafts(root) {
   const drafts = await Promise.all(names.filter(name => /^[a-zA-Z0-9_-]+\.json$/.test(name)).map(name => readJSON(runtime(root, 'drafts', name))));
   return drafts.filter(Boolean).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
-export async function saveDraft(root, { id = randomUUID(), change = '', message = '', branch = '', planMode = 'next' }) {
+export async function saveDraft(root, { id = randomUUID(), change = '', message = '', branch = '', planMode = 'next', attachments = [] }) {
   safeID(id);
   if (typeof change !== 'string' || change.length > 80 || typeof message !== 'string' || message.length > 12000 || typeof branch !== 'string' || branch.length > 200 || !['next', 'full'].includes(planMode)) throw new Error('Invalid planning draft');
+  const files = await commentImages(root, `draft-${id}`, attachments);
   return withLock(runtime(root, `draft-${id}.lock`), async () => {
     const previous = await readJSON(file(root, id));
     if (previous?.creationId) throw new Error('This idea was submitted. Continue from its planning workspace.');
-    const draft = { id, createdAt: previous?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), change, message, branch, planMode };
+    const draft = { id, createdAt: previous?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), change, message, branch, planMode, attachments: files };
     await writeJSON(file(root, id), draft);
     return draft;
   });

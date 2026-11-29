@@ -427,7 +427,7 @@
       if (hasConnected) { pendingRefresh = true; refresh(); }
       hasConnected = true;
     });
-    socket.addEventListener('message', event => { try { const message = JSON.parse(event.data); if (message.type === 'changed' && (!message.change || message.change === document.getElementById('workspace')?.dataset.change)) refresh(); if (message.type === 'requests') document.dispatchEvent(new window.CustomEvent('requests-updated')); if (message.type === 'readiness' && message.change === document.getElementById('workspace')?.dataset.change) refresh(); if (['agent', 'heartbeat', 'connected'].includes(message.type)) updateAgent(); } catch {} });
+    socket.addEventListener('message', event => { try { const message = JSON.parse(event.data); if (message.type === 'changed' && (!message.change || message.change === document.getElementById('workspace')?.dataset.change)) refresh(); if (message.type === 'requests') document.dispatchEvent(new window.CustomEvent('requests-updated')); if (message.type === 'readiness' && message.change === document.getElementById('workspace')?.dataset.change) refresh(); if (['agent', 'heartbeat', 'connected'].includes(message.type)) updateAgent(); if (['permission', 'connected'].includes(message.type)) document.dispatchEvent(new window.CustomEvent('permissions-updated')); } catch {} });
     socket.addEventListener('close', () => { setTimeout(connect, retry); retry = Math.min(retry * 2, 15000); });
     socket.addEventListener('error', () => socket.close());
   }

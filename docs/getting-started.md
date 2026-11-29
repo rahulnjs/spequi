@@ -36,7 +36,7 @@ Open the same project in **your existing coding agent** and invoke the Spequi sk
 
 Reload your agent if newly generated commands or skills do not appear.
 
-The skill starts the local server, shares its URL, and consumes queued requests. Open the URL it provides, normally **http://127.0.0.1:4310**, or use your agent's browser tools. Browser opening is not automatic. Keep the agent session running while using the workspace.
+The skill starts the local server with `--open`, which opens your browser on a startup page until the agent is ready, and consumes queued requests. The URL is also shared, normally **http://127.0.0.1:4310**. Keep the agent session running while using the workspace.
 
 Without an attached agent, planning and implementation
 requests wait in the queue and everything else keeps working. Closing the agent pauses consumption and leaves requests saved.
@@ -109,7 +109,7 @@ your-project/
 ```
 
 - Feedback storage is created when needed.
-- `/.spequi/`, `/.agents/`, `/.claude/` and `/.gigacode/` are appended to `.gitignore`. Existing rules are preserved; already-tracked files stay tracked.
+- `/.spequi/`, `/.agents/`, `/.claude/`, `/.gigacode/` and `/.codex/` are appended to `.gitignore`. Existing rules are preserved; already-tracked files stay tracked.
 - `skill install --global` writes registrations under your home directory instead.
 - Repeat initialization preserves configuration, comments, previews, applied files and custom launchers. Explicit reinitialization refreshes managed launchers and registration.
 - If the cached package disappears, the launcher can retrieve the initialized version through npm (registry access required).

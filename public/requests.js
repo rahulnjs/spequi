@@ -233,12 +233,17 @@
         return;
       }
       const thread = document.getElementById('studio-thread');
-      if (thread && !thread.contains(document.activeElement)) {
+      const focused = thread?.contains(document.activeElement) ? document.activeElement : null;
+      // A focused disclosure must not freeze live updates; focus is restored by ID.
+      if (thread && (!focused || focused.matches?.('summary[id]'))) {
         const scroll = thread.scrollTop, nearBottom = thread.scrollHeight - thread.clientHeight - scroll < 32;
         const open = [...thread.querySelectorAll('details[open][id]')].map(item => item.id);
         thread.innerHTML = result.thread;
         for (const id of open) document.getElementById(id)?.setAttribute('open', '');
-        thread.scrollTop = nearBottom ? thread.scrollHeight : scroll;
+        thread.scrollTop = nearBottom && !thread.querySelector('.planning-card') ? thread.scrollHeight : scroll;
+        if (focused) document.getElementById(focused.id)?.focus({ preventScroll: true });
+        document.dispatchEvent(new window.CustomEvent('studio-thread-updated'));
+        tick();
       }
     })().catch(error => { if (panel() && !panel().hidden) feedback(error.message, true); }).finally(() => {
       activityPending = null;
@@ -246,12 +251,26 @@
     });
     return activityPending;
   }
+  function duration(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60), pad = value => String(value).padStart(2, '0');
+    return `${m >= 60 ? `${Math.floor(m / 60)}:${pad(m % 60)}` : m}:${pad(s % 60)}`;
+  }
+  function tick() {
+    for (const node of document.querySelectorAll('[data-elapsed]')) node.textContent = duration(Date.now() - Date.parse(node.getAttribute('data-elapsed')));
+    for (const node of document.querySelectorAll('[data-since]')) {
+      const s = Math.max(0, Math.floor((Date.now() - Date.parse(node.getAttribute('data-since'))) / 1000)), label = node.getAttribute('data-since-label');
+      const age = s < 5 ? 'just now' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
+      node.textContent = `${label} ${age}`;
+    }
+  }
+  if (typeof setInterval === 'function') setInterval(tick, 1000);
   window.spequiSaveDraft = function (form) {
     const id = form.querySelector('[name="draftId"]')?.value;
     const stopped = () => deletedDrafts.has(id) || form.dataset.draftSubmitting === 'true' || Boolean(form.dataset.draftSubmitted);
     if (!id || stopped()) return Promise.resolve();
-    const payload = { id, change: form.querySelector('[name="change"]').value, message: form.querySelector('[name="message"]').value, branch: form.querySelector('[name="branch"]')?.value || '', planMode: form.querySelector('[name="planMode"]:checked')?.value || 'next' };
-    if (!payload.change.trim() && !payload.message.trim()) return Promise.resolve();
+    const payload = { id, change: form.querySelector('[name="change"]').value, message: form.querySelector('[name="message"]').value, branch: form.querySelector('[name="branch"]')?.value || '', planMode: form.querySelector('[name="planMode"]:checked')?.value || 'next', attachments: window.spequiAttachments?.ids(form) || [] };
+    const unsaved = form.querySelector('[data-draft-delete]')?.hidden !== false;
+    if (unsaved && !payload.change.trim() && !payload.message.trim() && !payload.attachments.length) return Promise.resolve();
     const signature = JSON.stringify(payload), info = form.querySelector('[data-draft-save-state]');
     const save = (saves.get(id) || Promise.resolve()).catch(() => {}).then(async () => {
       if (stopped() || saved.get(id) === signature) return;
@@ -349,8 +368,9 @@
     agent = next;
     if (changed) { void activity(); void loadRequests(); }
   });
-  document.addEventListener('htmx:afterSwap', () => { void activity(); });
+  document.addEventListener('htmx:afterSwap', () => { tick(); void activity(); });
   window.addEventListener('resize', positionPanel);
   window.addEventListener('scroll', positionPanel, { passive: true });
+  tick();
   void activity();
 })();

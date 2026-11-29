@@ -94,7 +94,7 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
       if (!context.root?.path || await fs.realpath(context.root.path) !== await fs.realpath(root)) throw new Error('OpenSpec must resolve to this project before starting a change.');
       const pending = (await listJobs(root)).find(job => job.change === change && pendingStatuses.includes(job.status));
       if (pending) throw new Error('A workflow for this change is already pending.');
-      const create = () => enqueue(root, { action, change, message, branch, confirmBranch, planMode, requestKey });
+      const create = () => enqueue(root, { action, change, message, branch, confirmBranch, planMode, requestKey, attachments, draftId });
       const job = draftId && action === 'start-plan' ? await submitDraft(root, draftId, create) : await create();
       return { job, url: action === 'start-plan' ? `/?view=studio&new=1&creation=${job.id}` : '/?view=studio&new=1' };
     }

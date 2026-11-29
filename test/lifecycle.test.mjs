@@ -221,7 +221,8 @@ test('guided flow keeps update and review together and applies from the diff', a
   const viewer = await startServer({ root, port: 0, quiet: true }); t.after(() => viewer.close());
   const get = async view => readyDocument(viewer.origin + '/?change=flow&plan=specs/app/spec.md&view=' + view);
   let document = await get('studio');
-  assert.equal(document.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Finish planning');
+  assert.match(document.querySelector('.studio-footer a').textContent, /Review/);
+  assert.equal((await readyDocument(viewer.origin + '/?change=flow&view=studio&plan=publish')).querySelector('#studio-action-finish-planning button').textContent.trim(), 'Finish planning');
   assert.equal(document.querySelector('#studio-planning-tools').hasAttribute('open'), false);
   assert.match(document.querySelector('.studio-document').textContent, /welcome message/);
   assert.ok(document.querySelector('#studio-composer'));
@@ -299,7 +300,10 @@ test('Finish planning retains a ready draft until clicked and moves it to Review
   await assert.rejects(requestLifecycle(root, { action: 'finish-planning', change: 'new-plan' }), /current workflow/);
   await updateJob(root, job.id, owned.claimToken, 'finish', 'Plan ready');
   const viewer = await startServer({ root, port: 0, quiet: true }); t.after(() => viewer.close());
-  const build = await readyDocument(viewer.origin + '/?change=new-plan&view=studio');
+  const ready = await readyDocument(viewer.origin + '/?change=new-plan&view=studio');
+  assert.match(ready.querySelector('.studio-document').textContent, /Build the feature/);
+  assert.match(ready.querySelector('.studio-footer a').getAttribute('href'), /plan=publish/);
+  const build = await readyDocument(viewer.origin + '/?change=new-plan&view=studio&plan=publish');
   assert.equal(build.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Finish planning');
   assert.equal(Boolean(build.querySelector('#studio-command-apply')), false);
   assert.equal((await listDrafts(root)).length, 1);

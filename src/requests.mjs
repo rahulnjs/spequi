@@ -76,5 +76,5 @@ export async function retryRequest(root, id) {
   const job = await getJob(root, id);
   if (!['failed', 'cancelled'].includes(job.status)) throw new Error('Only failed or cancelled requests can be retried');
   if (!['explore', 'preview', 'verify', 'impact'].includes(job.action)) throw new Error('Open the change and review its partial planning work before continuing.');
-  return enqueue(root, { action: job.action, change: job.change, message: job.message, reviewPreview: job.reviewPreview, reviewFile: job.reviewFile, requestKey: `retry-${job.id}` });
+  return enqueue(root, { action: job.action, change: job.change, message: job.message, reviewPreview: job.reviewPreview, reviewFile: job.reviewFile, attachments: job.attachments?.map(file => file.id), draftId: job.attachmentScope?.slice('draft-'.length), requestKey: `retry-${job.id}` });
 }

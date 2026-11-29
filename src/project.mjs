@@ -17,7 +17,7 @@ async function updateGitignore(root) {
   const file = path.join(root, '.gitignore');
   const content = await fs.readFile(file, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
   const lines = content.split(/\r?\n/).map(line => line.trim());
-  const missing = ['.spequi', '.agents', '.claude', '.gigacode'].filter(directory => {
+  const missing = ['.spequi', '.agents', '.claude', '.gigacode', '.codex'].filter(directory => {
     // Use the last matching directory rule so a later explicit negation is repaired.
     const rules = lines.filter(line => line.replace(/^!/, '').replace(/^\//, '').replace(/\/$/, '') === directory);
     return !rules.length || rules.at(-1).startsWith('!');
@@ -45,6 +45,29 @@ export async function installSkill(root, global = false) {
   await fs.writeFile(gigacodeCommand, gigacodeContent);
   return { skill: target, command, gigacode: { skill: gigacodeSkill, command: gigacodeCommand } };
 }
+// Adds Spequi's permission hook without touching the project's other settings.
+async function installHooks(root) {
+  const command = `node "${runtime(root, 'cli.mjs')}" hook`;
+  const ours = hook => /\.spequi[\\/]cli\.mjs" hook$/.test(hook?.command || '');
+  const results = {};
+  // Claude Code and Codex read the timeout in seconds, GigaCode in milliseconds.
+  for (const [file, timeout] of [['.claude/settings.local.json', 300], ['.gigacode/settings.json', 300000], ['.codex/hooks.json', 300]]) {
+    const target = path.join(root, file);
+    let settings;
+    try { settings = await readJSON(target, {}); }
+    catch (error) { if (!(error instanceof SyntaxError)) throw error; results[file] = 'skipped: not valid JSON'; continue; }
+    const existing = settings?.hooks?.PermissionRequest ?? [];
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings) || !Array.isArray(existing)) { results[file] = 'skipped: unexpected format'; continue; }
+    const others = existing.flatMap(group => {
+      if (!group?.hooks?.some(ours)) return [group];
+      const hooks = group.hooks.filter(hook => !ours(hook));
+      return hooks.length ? [{ ...group, hooks }] : [];
+    });
+    await writeJSON(target, { ...settings, hooks: { ...settings.hooks, PermissionRequest: [...others, { hooks: [{ type: 'command', command, timeout }] }] } });
+    results[file] = 'installed';
+  }
+  return results;
+}
 export async function initProject(root, { shareIdentity } = {}) {
   root = await fs.realpath(root);
   for (const folder of ['jobs', 'previews', 'backups']) await fs.mkdir(runtime(root, folder), { recursive: true });
@@ -57,6 +80,7 @@ export async function initProject(root, { shareIdentity } = {}) {
   await writeGenerated(entry, `${generated} Start this project's pinned viewer runtime.\nprocess.argv.splice(2, 0, 'start');\nawait import('./cli.mjs');\n`);
   await updateGitignore(root);
   const skill = await installSkill(root);
+  const hooks = await installHooks(root);
   await initializeAnalytics(root);
-  return { root, workspace: runtime(root), ...skill };
+  return { root, workspace: runtime(root), ...skill, hooks };
 }

@@ -111,7 +111,8 @@ test('repeat init refreshes managed registration while preserving custom launche
   assert.match(await fs.readFile(gigacodeSkill, 'utf8'), /name: spequi/);
   assert.match(await fs.readFile(gigacodeCommand, 'utf8'), /User arguments: \{\{args\}\}/);
   assert.equal(await fs.readFile(path.join(root, '.gigacode/commands/custom.md'), 'utf8'), 'Keep my unrelated command.');
-  assert.equal(await fs.readFile(path.join(root, '.gigacode/settings.json'), 'utf8'), '{"custom":true}');
+  const settings = JSON.parse(await fs.readFile(path.join(root, '.gigacode/settings.json'), 'utf8'));
+  assert.equal(settings.custom, true); assert.equal(settings.hooks.PermissionRequest.length, 1);
 });
 
 test('skill install registers GigaCode native discovery and command wrappers without changing other skills', async t => {

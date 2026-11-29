@@ -89,7 +89,7 @@ export async function listJobs(root) {
   const jobs = await Promise.all(entries.filter(file => /^[a-zA-Z0-9_-]+\.json$/.test(file)).map(file => readJSON(runtime(root, 'jobs', file))));
   return jobs.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
-async function createJob(root, { action, change = '', message = '', branch, confirmBranch = false, reviewPreview = '', reviewFile = '', feedbackId = '', archiveOverride = false, planMode = 'next', requestKey, attachments = [], planSnapshot }) {
+async function createJob(root, { action, change = '', message = '', branch, confirmBranch = false, reviewPreview = '', reviewFile = '', feedbackId = '', archiveOverride = false, planMode = 'next', requestKey, attachments = [], draftId, planSnapshot }) {
   if (!actions.includes(action)) throw new Error('Unknown workflow');
   if (typeof message !== 'string' || message.length > 12000) throw new Error('Instructions must be under 12,000 characters');
   if (['preview', 'verify', 'archive', 'create-change', 'start-plan', 'plan-next', 'revise-plan', 'sync-specs', 'commit-message'].includes(action) && !change) throw new Error('Select an active change first');
@@ -108,8 +108,10 @@ async function createJob(root, { action, change = '', message = '', branch, conf
     const existing = data.changes.find(item => item.id === change);
     if (['create-change', 'start-plan'].includes(action) ? Boolean(existing) : !existing || existing.archived) throw new Error(['create-change', 'start-plan'].includes(action) ? 'A change with this name already exists' : 'Select an existing active change');
   }
-  const images = await commentImages(root, artifactReviewID(change), attachments);
-  if (images.length && !['revise-plan', 'explore'].includes(action)) throw new Error('Attachments are supported for revisions and questions.');
+  // A new spec has no change yet, so its references are stored under the draft.
+  const attachmentScope = action === 'start-plan' && draftId ? `draft-${safeID(draftId)}` : artifactReviewID(change);
+  const images = await commentImages(root, attachmentScope, attachments);
+  if (images.length && !['start-plan', 'revise-plan', 'explore'].includes(action)) throw new Error('Attachments are supported for revisions and questions.');
   if (action === 'propose' && !message.trim()) throw new Error('Describe the change to propose');
   if (['create-change', 'start-plan', 'revise-plan'].includes(action) && !message.trim() && !images.length) throw new Error('Describe the requested change or revision');
   if (action === 'start-plan' && !['next', 'full'].includes(planMode)) throw new Error('Choose next-artifact or full-plan scope');
@@ -127,6 +129,7 @@ async function createJob(root, { action, change = '', message = '', branch, conf
   const now = new Date().toISOString();
   const job = { id: randomUUID(), action, change, message: message.trim(), status: 'queued', createdAt: now, updatedAt: now, logs: [{ at: now, message: 'Queued. Waiting for the attached agent to claim this request.' }] };
   if (images.length) job.attachments = images;
+  if (images.length && action === 'start-plan') job.attachmentScope = attachmentScope;
   if (action === 'commit-message') { job.planSnapshot = planSnapshot; job.commitFiles = commitFiles; }
   if (action === 'start-plan') job.planMode = planMode;
   if (action === 'verify') job.reportPath = `.spequi/verification/${job.id}.md`;
@@ -241,7 +244,7 @@ export async function claimNext(root, agent = 'Spequi Agent', sessionId) {
   // Snapshotting and plan capture can be slow. They must never hold queue.lock.
   try {
     for (const file of job.attachments || []) {
-      const [saved] = await commentImages(root, artifactReviewID(job.change), [file.id]);
+      const [saved] = await commentImages(root, job.attachmentScope || artifactReviewID(job.change), [file.id]);
       if (saved.hash !== file.hash) throw new Error('An attached reference changed; submit a fresh request.');
     }
     if (job.action === 'commit-message') {

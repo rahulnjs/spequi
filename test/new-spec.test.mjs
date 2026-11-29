@@ -65,7 +65,7 @@ test('real creation screens retain their request and open generated documents af
  const post=(url,data,token=csrf)=>fetch(viewer.origin+url,{method:'POST',headers:{Origin:viewer.origin,'X-CSRF-Token':token,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(data)});
  assert.equal((await post('/api/lifecycle/actions',payload,'bad')).status,403);
  const response=await post('/api/lifecycle/actions',payload);assert.equal(response.status,201);const created=await response.json();
- document=await get(created.url);assert.equal(document.querySelector('#workspace').dataset.change,'');assert.match(document.querySelector('.studio-creation-caption').textContent,/plan is queued/);
+ document=await get(created.url);assert.equal(document.querySelector('#workspace').dataset.change,'');assert.match(document.querySelector('.planning-card h1').textContent,/Connect your agent/);
  const owned=await claimNext(root,'This session');
  const question=await askJob(root,owned.id,owned.claimToken,{message:'Which policy should the new feature follow?',options:['First','Second']});
  document=await get(created.url);assert.ok(document.querySelector('[data-studio-question]'));assert.equal(document.querySelector('#studio-composer'),null);assert.match(document.querySelector('.studio-thread').textContent,/Which policy/);

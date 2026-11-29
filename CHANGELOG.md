@@ -3,6 +3,12 @@
 
 ## Unreleased
 
+- Redesign the startup screen as a short spec that checks itself off, with a footer of tips.
+- A finished plan opens on Tasks with a **Review** button; the push screen is simpler, with an icon button to generate the commit message.
+- Redesign the planning screen: one live card with the agent’s one-line summary, timer, inline questions, recent updates and an expandable request.
+- `/spequi` opens the browser right away on a startup page showing each step until the agent is ready (`start --open`).
+- Answer Claude Code, Codex and GigaCode permission prompts in the workspace (**Allow once**, **Always allow**, **Deny**, or confirmed 5-minute auto-allow). `init` installs the hooks.
+- Attach files and paste images in **New spec > What should change?**; references are saved with the draft and sent to the agent.
 - Keep planning revisions within planning scope, including commands quoted in user feedback.
 - Add inline planning comments and reuse snapshot-based review feedback before Finish planning.
 - Remove file change summaries and linked-spec overview bars; collapse spec context by default.

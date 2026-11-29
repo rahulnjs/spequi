@@ -70,7 +70,7 @@ Usage sharing is opt-in **per project** on the first web visit, including existi
 
 - **Planning boundaries:** next-artifact, full-plan and revision requests edit planning documents only; mentioned commands are not executed
 - **Branch per change:** create or switch branches before the agent starts, including spec creation; confirm reuse of an existing branch
-- **Save the plan to Git:** after plan generation, use the main **Push spec files** stage in Build or **Workflow > Prepare the plan > Push spec files**. Review the branch and planning files, write a message or choose **Generate with agent**, then confirm. Spequi uses the configured push destination automatically. Unrelated staged edits stay staged; pushing also publishes earlier branch commits
+- **Save the plan to Git:** a finished plan opens on Tasks; choose **Review** to open **Push spec files** in Build or **Workflow > Prepare the plan > Push spec files**. Review the branch and planning files, write a message or use the **Generate with agent** icon, then confirm. Spequi uses the configured push destination automatically. Unrelated staged edits stay staged; pushing also publishes earlier branch commits
 - **Spec-linked review:** linked requirements and scenarios, collapsed by default to keep code in focus
 - **Unified and split diffs** with syntax highlighting, changed-word emphasis, folding and wrapping
 - **Impact analysis:** direct and downstream dependencies, related tests, export changes
@@ -81,7 +81,7 @@ Usage sharing is opt-in **per project** on the first web visit, including existi
 - **Works offline:** browsing, review and affected-file analysis need no attached agent
 - **Light and dark themes**
 
-Spequi questions and workflow confirmations appear in the UI. Native file-edit and tool-execution approvals stay in your coding agent’s CLI or host; the generic skill connection does not intercept them. Check that session if progress pauses.
+Spequi questions and workflow confirmations appear in the UI. In **Claude Code**, **Codex** and **GigaCode**, permission prompts from the attached session also appear there (**Allow once**, **Always allow**, **Deny**) while a workspace tab is open; `init` installs the hooks, GigaCode runs project hooks only in a trusted folder, and Codex needs the hook trusted with `/hooks`. Other hosts keep approvals in their CLI. Check that session if progress pauses.
 
 ## Keep Spequi current
 

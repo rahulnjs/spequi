@@ -56,7 +56,7 @@ try {
   });
   const page = await (await fetch(origin)).text();
   const csrf = page.match(/name="csrf-token" content="([^"]+)"/)[1];
-  for (const asset of ['/assets/app.css', '/assets/diff.css', '/assets/review.css', '/assets/app.js', '/assets/review.js', '/assets/workflow.js', '/assets/studio.css', '/assets/studio.js', '/assets/session.js', '/assets/requests.js', '/assets/fonts.css', '/assets/fonts/dm-sans-variable-latin.woff2', '/vendor/htmx.js']) assert.equal((await fetch(origin + asset)).status, 200, asset);
+  for (const asset of ['/assets/app.css', '/assets/diff.css', '/assets/review.css', '/assets/app.js', '/assets/review.js', '/assets/permissions.js', '/assets/startup.js', '/assets/workflow.js', '/assets/studio.css', '/assets/studio.js', '/assets/session.js', '/assets/requests.js', '/assets/fonts.css', '/assets/fonts/dm-sans-variable-latin.woff2', '/vendor/htmx.js']) assert.equal((await fetch(origin + asset)).status, 200, asset);
   const post = async (route, value = {}, status = 201) => {
     const response = await fetch(origin + route, { method: 'POST', headers: { Origin: origin, 'X-CSRF-Token': csrf, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
     const text = await response.text(); assert.equal(response.status, status, text);

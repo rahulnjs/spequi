@@ -26,9 +26,11 @@ import { listDrafts, saveDraft, deleteDraft, resumeDraft } from './drafts.mjs';
 import { requestPage, deleteRequest, retryRequest, dismissRequest, inboxState } from './requests.mjs';
 import { checkForUpdate } from './updates.mjs';
 import { viewerVersion } from './project.mjs';
-import { conversation } from './studio-view.mjs';
+import { conversation, planningCard } from './studio-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
 import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branches.mjs';
+import { createPermissions } from './permissions.mjs';
+import { createStartup, startupPage } from './startup.mjs';
 
 const require = createRequire(import.meta.url);
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
@@ -39,7 +41,7 @@ async function body(request, limit = 100000) {
   const text = Buffer.concat(chunks).toString('utf8');
   return request.headers['content-type']?.includes('application/json') ? JSON.parse(text) : Object.fromEntries(new URLSearchParams(text));
 }
-export async function startServer({ root = process.cwd(), port, quiet = false, readinessCheck } = {}) {
+export async function startServer({ root = process.cwd(), port, quiet = false, readinessCheck, loader = false } = {}) {
   root = await fs.realpath(root);
   if (!await exists(runtime(root, 'config.json'))) throw new Error('Run spequi init in this project first');
   const config = await readJSON(runtime(root, 'config.json'));
@@ -52,7 +54,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   const jobReader = createJobReader(root);
   let broadcast = () => {}, closed = false;
   const state = createWorkspaceState(root, { check: readinessCheck, changed: change => broadcast('readiness', { change }) });
-  let origin;
+  let origin, wss, startup;
+  const permissions = createPermissions(root, { changed: () => broadcast('permission'), watching: () => Boolean(wss?.clients.size) });
   const versionCheck = checkForUpdate(root);
   const send = (response, status, content, type = 'text/html; charset=utf-8', headers = {}) => {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers }); response.end(content);
@@ -68,7 +71,9 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         const name = payload.name || 'Spequi Agent', sessionId = payload.sessionId;
         if (typeof name !== 'string' || !name.trim() || name.length > 100) throw new Error('Invalid agent display name');
         let result;
-        if (['next', 'wait'].includes(operation)) {
+        if (['report', 'next', 'wait'].includes(operation) && payload.hostSessions?.length) permissions.attach(payload.hostSessions);
+        if (operation === 'permission') result = await permissions.request(payload, response);
+        else if (['next', 'wait'].includes(operation)) {
           const seconds = Number(payload.wait ?? (operation === 'wait' ? 300 : 0));
           if (!Number.isFinite(seconds) || seconds < 0 || seconds > 300) throw new Error('Wait must be between 0 and 300 seconds');
           const deadline = Date.now() + seconds * 1000;
@@ -109,7 +114,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           url.searchParams.set('view', 'studio');
           return send(response, 302, '', undefined, { Location: url.pathname + url.search });
         }
-        if (['/assets/fonts.css', '/assets/app.css', '/assets/diff.css', '/assets/app.js', '/assets/review.css', '/assets/review.js', '/assets/workflow.js', '/assets/studio.css', '/assets/studio.js', '/assets/session.js', '/assets/requests.js'].includes(url.pathname)) {
+        if (['/assets/fonts.css', '/assets/app.css', '/assets/diff.css', '/assets/app.js', '/assets/review.css', '/assets/review.js', '/assets/workflow.js', '/assets/studio.css', '/assets/studio.js', '/assets/session.js', '/assets/requests.js', '/assets/permissions.js', '/assets/startup.js'].includes(url.pathname)) {
           const file = path.join(publicDir, path.basename(url.pathname));
           return send(response, 200, await fs.readFile(file), url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript');
         }
@@ -132,6 +137,11 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           const expose = ({ claimToken, instructions, workflow, workingDirectory, ...job }) => job;
           return send(response, 200, JSON.stringify({ ...result, items: result.items.map(expose), recent: result.recent?.map(expose) }), 'application/json');
         }
+        if (url.pathname === '/api/startup') {
+          if (!startup) return send(response, 404, 'Page not found');
+          return send(response, 200, JSON.stringify(await startup.status()), 'application/json');
+        }
+        if (url.pathname === '/api/permissions') return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
         if (url.pathname === '/api/update-status') return send(response, 200, JSON.stringify(await versionCheck), 'application/json');
         if (url.pathname === '/api/privacy') return send(response, 200, JSON.stringify(await analyticsConsent(root)), 'application/json');
         if (url.pathname === '/api/activity') {
@@ -142,11 +152,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           const relevant = jobs.filter(job => !job.hiddenAt && (selected && jobMatchesChange(job, selected) || job.id === url.searchParams.get('creation')));
           const draftStates = await Promise.all(drafts.map(async draft => ({ id: draft.id, change: draft.change, creationId: draft.creationId, status: jobs.find(job => job.id === draft.creationId)?.status, hasPlan: Boolean(draft.creationId && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(draft.change) && await exists(path.join(root, 'openspec', 'changes', draft.change))) })));
           const inbox = requestPage(jobs, {}, { agent, dismissed: await inboxState(root) });
-          return send(response, 200, JSON.stringify({ notifications: jobs.filter(job => !job.hiddenAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 100).map(({ id, action, change, status, updatedAt }) => ({ id, action, change, status, updatedAt })), agent, attention: inbox.attention, inboxCount: inbox.total, revision: JSON.stringify(relevant.map(job => [job.id, job.status])), thread: conversation(relevant, agent, icon), drafts: draftStates, active: jobs.filter(job => pendingStatuses.includes(job.status)).map(job => ({ id: job.id, change: job.change, status: job.status })) }), 'application/json');
+          const creation = !selected && jobs.find(job => job.id === url.searchParams.get('creation') && job.action === 'start-plan');
+          return send(response, 200, JSON.stringify({ notifications: jobs.filter(job => !job.hiddenAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 100).map(({ id, action, change, status, updatedAt }) => ({ id, action, change, status, updatedAt })), agent, attention: inbox.attention, inboxCount: inbox.total, revision: JSON.stringify(relevant.map(job => [job.id, job.status])), thread: creation ? planningCard(creation, agent, icon) : conversation(relevant, agent, icon), drafts: draftStates, active: jobs.filter(job => pendingStatuses.includes(job.status)).map(job => ({ id: job.id, change: job.change, status: job.status })) }), 'application/json');
         }
         const imageMatch = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)\/([a-f0-9-]{36}\.[a-z0-9]{1,12})$/);
         if (imageMatch) {
-          await reviewScope(root, imageMatch[1]);
+          if (!imageMatch[1].startsWith('draft-')) await reviewScope(root, imageMatch[1]);
           const image = await readReviewImage(root, imageMatch[1], imageMatch[2]);
           return send(response, 200, image.bytes, image.type, image.type === 'application/octet-stream' ? { 'Content-Disposition': `attachment; filename="${image.id}"; filename*=UTF-8''${encodeURIComponent(image.name)}` } : {});
         }
@@ -157,12 +168,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           return send(response, 200, result.changes.map(change => change.patch).join('\n'), 'text/plain; charset=utf-8', { 'Content-Disposition': 'attachment; filename="preview.patch"' });
         }
         if (url.pathname !== '/') return send(response, 404, 'Page not found');
+        const security = { 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
+        if (startup && !request.headers['hx-request'] && !await startup.finished()) return send(response, 200, startupPage({ version: viewerVersion, csrf }), 'text/html; charset=utf-8', security);
         const [data, jobs, drafts] = await Promise.all([state.data(), jobReader.read(), listDrafts(root)]);
         const agent = await agentStatus(root, { jobs });
         const content = await workspace({ root, data, params: Object.fromEntries(url.searchParams), jobs, drafts, agent, getReadiness: (_root, change) => state.readiness(change) });
-        return send(response, 200, request.headers['hx-request'] ? content : shell(content, data, csrf, Object.fromEntries(url.searchParams), await analyticsConsent(root)), 'text/html; charset=utf-8', {
-          'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-        });
+        return send(response, 200, request.headers['hx-request'] ? content : shell(content, data, csrf, Object.fromEntries(url.searchParams), await analyticsConsent(root)), 'text/html; charset=utf-8', security);
       }
       if (request.method !== 'POST') return send(response, 405, 'Method not allowed');
       if (![origin, `http://localhost:${server.address().port}`].includes(request.headers.origin) || !tokenMatches(request.headers['x-csrf-token'], csrf)) {
@@ -172,7 +183,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       const imageUpload = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)$/);
       const payload = await body(request, imageUpload ? 7 * 1024 * 1024 : url.pathname.startsWith('/api/source-preview/') ? 2 * 1024 * 1024 : 100000);
       if (imageUpload) {
-        await reviewScope(root, imageUpload[1]);
+        if (!imageUpload[1].startsWith('draft-')) await reviewScope(root, imageUpload[1]);
         return send(response, 201, JSON.stringify({ image: await saveReviewImage(root, imageUpload[1], payload) }), 'application/json');
       }
       if (url.pathname === '/api/plan-git/message') return send(response, 201, JSON.stringify(await requestCommitMessage(root, payload)), 'application/json');
@@ -197,6 +208,10 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         await saveChangeBranch(root, payload.change, branch, confirmed);
         return send(response, 200, JSON.stringify({ summary: branch ? `Branch saved. The agent will switch to ${branch} before starting its next request.` : 'Branch preference cleared. Requests will use the current branch.' }), 'application/json');
       }
+      if (url.pathname === '/api/startup/skip' && startup) { startup.skip(); return send(response, 200, '{}', 'application/json'); }
+      if (url.pathname === '/api/permissions/auto') return send(response, 200, JSON.stringify(permissions.autoAllow()), 'application/json');
+      const permissionMatch = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})$/);
+      if (permissionMatch) return send(response, 200, JSON.stringify(await permissions.decide(permissionMatch[1], payload.decision)), 'application/json');
       const draftResume = url.pathname.match(/^\/api\/drafts\/([a-zA-Z0-9_-]+)\/resume$/);
       if (draftResume) return send(response, 200, JSON.stringify(await resumeDraft(root, draftResume[1])), 'application/json');
       const draftDelete = url.pathname.match(/^\/api\/drafts\/([a-zA-Z0-9_-]+)\/delete$/);
@@ -289,13 +304,14 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   try { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(selectedPort, '127.0.0.1', resolve); }); }
   catch (error) { state.close(); jobReader.close(); await releaseServer(); throw error; }
   origin = `http://127.0.0.1:${server.address().port}`;
+  if (loader) { startup = createStartup(root, { origin, load: () => state.data() }); startup.read(); }
   try { await writeJSON(runtime(root, 'server.json'), { protocol: 1, origin, root, pid: process.pid, token: agentToken, version: viewerVersion }); }
   catch (error) { state.close(); jobReader.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await releaseServer(); throw error; }
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   server.on('upgrade', (request, socket, head) => {
     const allowedOrigins = [origin, `http://localhost:${server.address().port}`];
     if (request.url !== '/live' || !allowedOrigins.includes(request.headers.origin) || ![new URL(origin).host, `localhost:${server.address().port}`].includes(request.headers.host)) { socket.destroy(); return; }
-    wss.handleUpgrade(request, socket, head, connection => { connection.on('error', () => {}); connection.send(JSON.stringify({ type: 'connected' })); });
+    wss.handleUpgrade(request, socket, head, connection => { connection.on('error', () => {}); connection.on('close', () => permissions.disconnected()); connection.send(JSON.stringify({ type: 'connected' })); });
   });
   broadcast = (type, detail = {}) => { for (const client of wss.clients) if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ type, ...detail })); };
   let timer, requestTimer, changeScope, globalChange = false;
@@ -326,7 +342,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   void versionCheck.then(info => { if (info.available && !quiet) process.stdout.write(`  Spequi ${info.latest} is available (running ${info.current}). Run /spequi update in your agent when idle.\n`); });
   const close = async () => {
     if (closed) return;
-    closed = true; state.close(); jobReader.close(); clearInterval(interval); clearTimeout(timer); clearTimeout(requestTimer);
+    closed = true; permissions.close(); state.close(); jobReader.close(); clearInterval(interval); clearTimeout(timer); clearTimeout(requestTimer);
     await watcher.close(); for (const client of wss.clients) client.terminate(); await new Promise(resolve => wss.close(resolve));
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
     if ((await readJSON(runtime(root, 'server.json')))?.token === agentToken) await fs.rm(runtime(root, 'server.json'), { force: true });

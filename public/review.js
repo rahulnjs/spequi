@@ -16,27 +16,36 @@
   const attachmentForms = () => [...document.querySelectorAll('form[data-attachment-scope]')];
   function renderImageDraft(node) {
     const host = node.querySelector('[data-comment-images]'); if (!host) return;
+    if (!imageDrafts.has(key(node)) && node.dataset.attachments) imageDrafts.set(key(node), JSON.parse(node.dataset.attachments));
     const images = imageDrafts.get(key(node)) || [];
     host.replaceChildren();
     for (const image of images) {
       const tile = document.createElement('div'), remove = document.createElement('button');
-      tile.className = 'comment-image-draft';
+      tile.className = 'comment-image-draft'; tile.title = image.name;
       if (/^image\/(png|jpeg|webp)$/.test(image.type)) {
         const picture = document.createElement('img'); picture.src = image.url; picture.alt = image.name; tile.append(picture);
+      } else {
+        const label = document.createElement('span'), extension = image.name.includes('.') ? image.name.split('.').at(-1).slice(0, 5) : 'file';
+        label.className = 'comment-file-draft'; label.setAttribute('role', 'img'); label.setAttribute('aria-label', image.name);
+        label.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+        label.append(extension); tile.append(label);
       }
-      const name = document.createElement('span'); name.textContent = image.name; name.title = image.name; tile.append(name);
-      remove.type = 'button'; remove.dataset.commentImageRemove = image.id; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove ${image.name}`);
+      remove.type = 'button'; remove.dataset.commentImageRemove = image.id; remove.setAttribute('aria-label', `Remove ${image.name}`);
+      remove.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
       tile.append(remove); host.append(tile);
     }
     const textarea = node.querySelector('textarea[name=body],textarea[name=message]');
     if (textarea) textarea.required = !images.length;
-    node.querySelector('[type=submit]').disabled = saving.has(key(node)) || imageUploads.has(key(node)) || node.getAttribute('aria-busy') === 'true' || node.dataset.attachmentBlocked === 'true';
+    const submit = node.querySelector('[type=submit]') || document.querySelector(`[type=submit][form="${node.id}"]`);
+    if (submit) submit.disabled = saving.has(key(node)) || imageUploads.has(key(node)) || node.getAttribute('aria-busy') === 'true' || node.dataset.attachmentBlocked === 'true';
   }
   window.spequiAttachments = {
     ids: node => (imageDrafts.get(key(node)) || []).map(image => image.id),
     busy: node => imageUploads.has(key(node)),
-    clear: node => { imageDrafts.delete(key(node)); renderImageDraft(node); }
+    clear: node => { imageDrafts.set(key(node), []); renderImageDraft(node); }
   };
+  // New spec attachments are saved with the draft.
+  const saveIdea = node => { if (node.hasAttribute('data-create-spec')) node.dispatchEvent(new Event('input', { bubbles: true })); };
   async function uploadImages(node, files) {
     const id = key(node), selected = [...files];
     if (imageUploads.has(id) || saving.has(id) || node.getAttribute('aria-busy') === 'true') return;
@@ -58,7 +67,7 @@
       }
       report.textContent = '';
     } catch (error) { report.textContent = error.message; }
-    finally { imageUploads.delete(id); for (const active of attachmentForms().filter(form => key(form) === id)) { renderImageDraft(active); if (active.id === 'review-comment-form') showSelection(active); } }
+    finally { imageUploads.delete(id); for (const active of attachmentForms().filter(form => key(form) === id)) { renderImageDraft(active); saveIdea(active); if (active.id === 'review-comment-form') showSelection(active); } }
   }
   document.addEventListener('paste', event => {
     const node = event.target.closest('form[data-attachment-scope]'); if (!node) return;
@@ -78,7 +87,7 @@
     const choose = event.target.closest('[data-comment-image-choose]');
     if (choose) choose.closest('form').querySelector('[data-comment-image-input]').click();
     const remove = event.target.closest('[data-comment-image-remove]');
-    if (remove) { const node = remove.closest('form'), id = key(node); imageDrafts.set(id, (imageDrafts.get(id) || []).filter(image => image.id !== remove.dataset.commentImageRemove)); renderImageDraft(node); if (node.id === 'review-comment-form') showSelection(node); }
+    if (remove) { const node = remove.closest('form'), id = key(node); imageDrafts.set(id, (imageDrafts.get(id) || []).filter(image => image.id !== remove.dataset.commentImageRemove)); renderImageDraft(node); saveIdea(node); if (node.id === 'review-comment-form') showSelection(node); }
   });
   document.addEventListener('htmx:afterSwap', () => attachmentForms().forEach(renderImageDraft));
   function remember() {
