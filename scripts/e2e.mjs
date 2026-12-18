@@ -508,9 +508,7 @@ try {
     check(typeof privacy === 'object', 'privacy endpoint returned no payload');
     const config = JSON.parse(await fs.readFile(path.join(project, '.spequi/config.json'), 'utf8'));
     check(config.analytics?.enabled === false, 'fixture analytics flag was not honoured');
-    finding(
-      'Usage analytics are sent only after per-project consent; the E2E fixture disables them explicitly.',
-    );
+    finding('Usage analytics are sent only after per-project consent; the E2E fixture disables them explicitly.');
     return JSON.stringify(privacy).slice(0, 120);
   });
 } finally {

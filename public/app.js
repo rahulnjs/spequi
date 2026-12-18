@@ -1072,7 +1072,11 @@
     if (privacy) privacy.dataset.updateAvailable = String(ready);
     const pending = privacy?.dataset.consentPending === 'true';
     if (dot) dot.hidden = !ready && !pending;
-    const label = ready ? `Settings — Spequi ${status.pending.version} is ready` : pending ? 'Settings — choose a usage preference' : 'Settings';
+    const label = ready
+      ? `Settings — Spequi ${status.pending.version} is ready`
+      : pending
+        ? 'Settings — choose a usage preference'
+        : 'Settings';
     toggle?.setAttribute('aria-label', label);
     toggle?.setAttribute('title', label);
   }

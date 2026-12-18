@@ -91,10 +91,17 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
   let sessions = [],
     autoUntil = 0;
   // Kept outside the project so an agent editing project files cannot grant itself access.
-  const rulesFile = path.join(os.homedir(), '.spequi', 'permissions', `${createHash('sha256').update(root).digest('hex').slice(0, 24)}.json`);
+  const rulesFile = path.join(
+    os.homedir(),
+    '.spequi',
+    'permissions',
+    `${createHash('sha256').update(root).digest('hex').slice(0, 24)}.json`,
+  );
   // Older versions stored exact-input strings; only structured rules are kept.
   const readRules = async () =>
-    ((await readJSON(rulesFile, null))?.rules || []).filter((rule) => rule && typeof rule.tool === 'string' && typeof rule.target === 'string');
+    ((await readJSON(rulesFile, null))?.rules || []).filter(
+      (rule) => rule && typeof rule.tool === 'string' && typeof rule.target === 'string',
+    );
   const writeRules = (rules) => writeJSON(rulesFile, { version: 1, rules });
   const updateRules = (update) => withLock(`${rulesFile}.lock`, async () => update(await readRules()));
   const view = ({ finish, ...item }) => item;
@@ -167,7 +174,15 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
       if (decision === 'always')
         await updateRules(async (rules) => {
           if (rules.some((rule) => rule.tool === item.tool && rule.target === item.target)) return;
-          rules.push({ id: randomUUID(), tool: item.tool, target: item.target, label: item.label, createdAt: new Date().toISOString(), uses: 0, lastUsedAt: null });
+          rules.push({
+            id: randomUUID(),
+            tool: item.tool,
+            target: item.target,
+            label: item.label,
+            createdAt: new Date().toISOString(),
+            uses: 0,
+            lastUsedAt: null,
+          });
           await writeRules(rules);
         });
       item.finish(decision === 'deny' ? { behavior: 'deny', message: 'Denied in Spequi.' } : { behavior: 'allow' });

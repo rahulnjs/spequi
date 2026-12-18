@@ -186,7 +186,10 @@ async function installHooks(root) {
         ['PreToolUse', 'pre'],
         ['PostToolUse', 'post'],
       ])
-        entries[event] = { matcher: '*', hooks: [{ type: 'command', command: `${command} activity ${phase}`, timeout: activity, async: true }] };
+        entries[event] = {
+          matcher: '*',
+          hooks: [{ type: 'command', command: `${command} activity ${phase}`, timeout: activity, async: true }],
+        };
     if (
       !settings ||
       typeof settings !== 'object' ||

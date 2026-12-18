@@ -263,7 +263,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           );
         }
         if (url.pathname === '/api/agent-status')
-          return send(response, 200, JSON.stringify({ ...(await statusOf({ jobs: await jobReader.read() })), bootedAt }), 'application/json');
+          return send(
+            response,
+            200,
+            JSON.stringify({ ...(await statusOf({ jobs: await jobReader.read() })), bootedAt }),
+            'application/json',
+          );
         if (url.pathname === '/api/requests') {
           const jobs = await jobReader.read(),
             agent = await statusOf({ jobs });
@@ -278,7 +283,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         }
         if (url.pathname === '/api/permissions')
           return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
-        if (url.pathname === '/api/approval-rules') return send(response, 200, JSON.stringify({ rules: await permissions.rules() }), 'application/json');
+        if (url.pathname === '/api/approval-rules')
+          return send(response, 200, JSON.stringify({ rules: await permissions.rules() }), 'application/json');
         if (url.pathname === '/api/update-status')
           return send(response, 200, JSON.stringify({ ...(await versionCheck), ...(await updateState(root)) }), 'application/json');
         if (url.pathname === '/api/privacy') return send(response, 200, JSON.stringify(await analyticsConsent(root)), 'application/json');

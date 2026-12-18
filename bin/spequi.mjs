@@ -100,9 +100,14 @@ async function activityHook(phase) {
   try {
     const input = await hookInput();
     const args = input.tool_input && typeof input.tool_input === 'object' && !Array.isArray(input.tool_input) ? input.tool_input : {};
-    const target = [args.file_path, args.absolute_path, args.path, args.filePath, args.target_file, Array.isArray(args.paths) ? args.paths[0] : null].find(
-      (value) => typeof value === 'string' && value.trim(),
-    );
+    const target = [
+      args.file_path,
+      args.absolute_path,
+      args.path,
+      args.filePath,
+      args.target_file,
+      Array.isArray(args.paths) ? args.paths[0] : null,
+    ].find((value) => typeof value === 'string' && value.trim());
     await agentRequest(root, 'activity', {
       session: input.session_id,
       tool: typeof input.tool_name === 'string' ? input.tool_name : '',
