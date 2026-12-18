@@ -23,7 +23,7 @@ try {
   assert.ok(packed.files.some(file => file.path === 'skills/spequi/SKILL.md'));
   assert.ok(!packed.files.some(file => /^(?:\.spequi|node_modules|test)\//.test(file.path)));
   await run(npmCLI, ['install', '--global', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error', path.join(temporary, packed.filename)], checkout);
-  const installed = path.join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', 'spequi');
+  const installed = path.join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', ...packed.name.split('/'));
   const cli = path.join(installed, 'bin/spequi.mjs');
   await fs.access(path.join(prefix, process.platform === 'win32' ? 'spequi.cmd' : 'bin/spequi'));
   await fs.mkdir(root);

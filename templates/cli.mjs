@@ -28,7 +28,7 @@ try {
   const packageFile = runtime.cli && path.resolve(path.dirname(runtime.cli), '../package.json');
   const installed = await fs.readFile(packageFile || '', 'utf8').then(JSON.parse, () => null).catch(() => null);
   const local = installed?.name === runtime.name && installed.version === runtime.version && await isFile(runtime.cli);
-  const launch = local ? [runtime.cli, ...args] : [await npmEntry(), 'exec', '--yes', '--package=' + runtime.spec, '--', runtime.name, ...args];
+  const launch = local ? [runtime.cli, ...args] : [await npmEntry(), 'exec', '--yes', '--package=' + runtime.spec, '--', runtime.command || runtime.name, ...args];
   const child = spawn(process.execPath, launch, { cwd: root, stdio: 'inherit', shell: false });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
   child.once('error', error => { process.stderr.write('spequi: ' + error.message + '\n'); process.exitCode = 1; });

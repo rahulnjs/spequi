@@ -34,7 +34,7 @@ try {
   let origin, fetchedMetadata = 0, fetchedTarball = 0;
   registry.on('request', (request, response) => {
     const url = new URL(request.url, 'http://localhost');
-    if (url.pathname === '/spequi') {
+    if (decodeURIComponent(url.pathname) === '/' + packed.name) {
       fetchedMetadata++;
       response.writeHead(200, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ name: packed.name, 'dist-tags': { latest: packed.version }, versions: { [packed.version]: { ...metadata, dist: { tarball: origin + '/package.tgz', integrity: packed.integrity, shasum: packed.shasum } } } }));

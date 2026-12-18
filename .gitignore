@@ -68,3 +68,8 @@ graphify-out
 spequi.code-workspace
 # Porting pack (local only)
 /.port/
+/dist-types/
+graph-out
+.tmp-browser
+backlog.md
+design-preview

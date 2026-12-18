@@ -27,7 +27,7 @@ Comments and revision/question messages can include reference files. Feedback sn
 
 ## Permission prompts
 
-Init installs `PermissionRequest` hooks for Claude Code, Codex and GigaCode. `agent report`, `wait` and `next` identify this CLI session, so run them from this session; its permission prompts then appear in the browser. After init or update, the host may need a restart to load hooks. Codex users must trust the project and approve the hook with `/hooks`; GigaCode needs a trusted folder. Never approve your own permission requests through the Spequi server or edit its saved rules.
+Init installs `PermissionRequest` hooks for Claude Code, Codex and GigaCode. `agent report`, `wait` and `next` identify this CLI session, so run them from this session; its permission prompts then appear in the browser. After init or update, the host may need a restart to load hooks. Codex users must trust the project and approve the hook with `/hooks`; GigaCode needs a trusted folder. Never approve your own permission requests through the Spequi server or edit its saved rules. While a prompt waits in the browser, keep the job claimed; do not retry it or report a stall.
 
 ## Session evidence
 

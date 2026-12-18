@@ -129,7 +129,7 @@ export async function updateRuntime(root) {
             '--prefer-online',
             `--package=${metadata.name}@${latest.latest}`,
             '--',
-            metadata.name,
+            Object.keys(metadata.bin)[0],
             'init',
             '--root',
             root,

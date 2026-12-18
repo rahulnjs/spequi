@@ -5,7 +5,6 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { WebSocketServer, WebSocket } from 'ws';
 import chokidar from 'chokidar';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -44,7 +43,6 @@ import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branche
 import { createPermissions } from './permissions.mjs';
 import { createStartup, startupPage } from './startup.mjs';
 
-const require = createRequire(import.meta.url);
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 function tokenMatches(actual, expected) {
   return typeof actual === 'string' && actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
@@ -207,7 +205,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           return content ? send(response, 200, content, 'font/woff2') : send(response, 404, 'Font not found');
         }
         if (url.pathname === '/vendor/htmx.js')
-          return send(response, 200, await fs.readFile(require.resolve('htmx.org/dist/htmx.min.js')), 'text/javascript');
+          return send(response, 200, await fs.readFile(path.join(publicDir, 'vendor', 'htmx.js')), 'text/javascript');
         if (url.pathname === '/favicon.svg')
           return send(
             response,

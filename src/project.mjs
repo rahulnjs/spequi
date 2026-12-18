@@ -106,6 +106,7 @@ export async function initProject(root, { shareIdentity } = {}) {
       '__SPEQUI_RUNTIME__',
       JSON.stringify({
         name: metadata.name,
+        command: Object.keys(metadata.bin)[0],
         version: viewerVersion,
         spec: `${metadata.name}@${viewerVersion}`,
         cli: fileURLToPath(new URL('../bin/spequi.mjs', import.meta.url)),

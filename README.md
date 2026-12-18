@@ -8,7 +8,7 @@ Spequi brings [OpenSpec](https://openspec.dev/) documents, agent conversations, 
 Read the plan, give precise feedback, and review the implementation against requirements with the coding agent you already use.
 
 [![npm](https://img.shields.io/npm/v/spequi?color=cb3837&logo=npm&logoColor=white)](https://www.npmjs.com/package/spequi)
-[![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-43853d?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-43853d?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3f62b5)](LICENSE)
 [![No build step](https://img.shields.io/badge/Frontend-no%20build%20step-626f83)](docs/architecture.md)
 ![Vibe coded](https://img.shields.io/badge/Vibe-coded-8765b5)
@@ -44,8 +44,8 @@ Then invoke the Spequi skill **inside your coding agent**, with the same project
 
 The skill starts the local server, opens your browser on a startup page, and handles requests from the UI. The workspace appears once your agent is ready, normally at **http://127.0.0.1:4310**. Keep the agent session running while you work. Restart your agent after `init` so it loads the new skill and permission hooks.
 
-> **Requirements:** Node.js 20+ and npm. For agent-driven work you also need the OpenSpec CLI and its workflow skills
-> (current OpenSpec needs Node.js 22.12+). See [Getting started](docs/getting-started.md).
+> **Requirements:** Node.js 20.19+ and npm. For agent-driven work you also need the OpenSpec CLI and its workflow skills.
+> See [Getting started](docs/getting-started.md).
 
 ## Why Spequi?
 

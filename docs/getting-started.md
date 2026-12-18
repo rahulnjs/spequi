@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Node.js 20+** and npm
+- **Node.js 20.19+** and npm
 - A target project containing [OpenSpec](https://openspec.dev/) files
 
 For agent-driven planning and implementation you also need:
@@ -10,8 +10,8 @@ For agent-driven planning and implementation you also need:
 - The OpenSpec CLI and its workflow skills, available to your coding agent
 - A skill-capable coding agent, attached with the `spequi` skill
 
-The current OpenSpec CLI [requires Node.js 22.12+](https://github.com/Fission-AI/OpenSpec/blob/main/package.json),
-independently of Spequi's Node.js 20 minimum. Use Node.js 22.12+ for the complete setup.
+The Node.js 20.19+ floor comes from the OpenSpec CLI 1.14.1, which
+[declares Node.js 20.19+](https://github.com/Fission-AI/OpenSpec).
 
 Browsing, review, offline affected-file analysis and patch import work without an attached agent.
 Initializing this package installs the UI skill and command wrappers; OpenSpec setup and its workflow skills are separate.
