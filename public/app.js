@@ -901,6 +901,11 @@
   if (document.readyState === 'complete') loadHTMX();
   else window.addEventListener('load', loadHTMX, { once: true });
   connect();
+  // The generation card reads the agent's working copy when the server renders it, so keep it fresh while it is on screen.
+  setInterval(() => {
+    if (document.hidden || !document.querySelector('.gen')) return;
+    refresh();
+  }, 5000);
 })();
 
 (() => {

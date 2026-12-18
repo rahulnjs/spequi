@@ -198,7 +198,7 @@ test('Studio runs the real same-session conversation, revision, preview, apply a
   assert.equal(document.querySelector('[data-apply-form] button').disabled, false);
   assert.match(await fs.readFile(path.join(root, 'app.mjs'), 'utf8'), /"old"/);
   await put(root, 'openspec/changes/flow/proposal.md', '# Changed plan after preview\n');
-  assert.equal((await get('implement')).querySelector('[data-apply-form] button').disabled, true);
+  assert.equal((await get('implement')).querySelector('[data-apply-form]'), null);
   assert.equal((await post(`/api/previews/${preview.id}/apply`)).status, 400);
   await put(root, 'openspec/changes/flow/proposal.md', proposal);
   assert.equal((await post(`/api/previews/${preview.id}/apply`)).status, 200);

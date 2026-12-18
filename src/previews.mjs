@@ -156,6 +156,41 @@ export async function previewResult(root, id) {
   result.unsupported = result.unsupported.filter(implementationPath);
   return result;
 }
+// What the agent has written so far in its isolated copy, for the generation screen.
+export async function livePreviewFile(root, id) {
+  const dir = basePath(root, id),
+    manifest = await readJSON(path.join(dir, 'manifest.json'));
+  if (!manifest) return null;
+  // Bounded scan: the card is refreshed on every agent log line.
+  const names = Object.keys(manifest).filter(implementationPath).slice(0, 1200);
+  const changed = [];
+  for (let index = 0; index < names.length && changed.length < 60; index += 96) {
+    const stats = await Promise.all(
+      names.slice(index, index + 96).map(async (file) => {
+        try {
+          const [worked, saved] = await Promise.all([fs.stat(path.join(dir, 'work', file)), fs.stat(path.join(dir, 'baseline', file))]);
+          return worked.size !== saved.size || worked.mtimeMs - saved.mtimeMs > 1000
+            ? { file, at: worked.mtimeMs, size: worked.size, created: !saved.size }
+            : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const stat of stats) if (stat) changed.push(stat);
+  }
+  if (!changed.length) return null;
+  changed.sort((left, right) => right.at - left.at);
+  const current = changed[0];
+  const summary = { count: changed.length, file: current.file, created: current.created, before: '', after: '' };
+  if (current.size > 512 * 1024) return summary;
+  const [before, after] = await Promise.all([
+    getBuffer(path.join(dir, 'baseline'), current.file),
+    getBuffer(path.join(dir, 'work'), current.file),
+  ]);
+  if (!after || after.includes(0) || before?.includes(0)) return summary;
+  return { ...summary, created: !before, before: before?.toString('utf8') || '', after: after.toString('utf8') };
+}
 export async function previewContents(root, id, file) {
   const result = await previewResult(root, id);
   const change = result?.changes.find((change) => change.file === file);

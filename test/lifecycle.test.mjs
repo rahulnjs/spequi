@@ -263,8 +263,9 @@ test('spec revisions invalidate a saved preview in the UI and apply endpoint', a
   assert.equal(state.previewStale, true); assert.equal(state.actions.apply.enabled, false);
   const viewer = await startServer({ root, port: 0, quiet: true }); t.after(() => viewer.close());
   const document = parseHTML(await (await fetch(viewer.origin + '/?change=flow&view=preview')).text()).document;
-  assert.equal(document.querySelector('.guided-file-actions [data-apply-form] button').disabled, true);
-  assert.match(document.querySelector('.guided-file-actions .preview-blocker').textContent, /spec changed/);
+  // A stale diff offers only Regenerate, never Apply.
+  assert.equal(document.querySelector('[data-apply-form]'), null);
+  assert.match(document.querySelector('.stale-diff-strip').textContent, /spec changed/);
   const response = await fetch(viewer.origin + `/api/previews/${preview.id}/apply`, { method: 'POST', headers: { Origin: viewer.origin, Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } });
   assert.equal(response.status, 400); assert.match((await response.json()).error, /spec changed/);
   assert.equal(await fs.readFile(path.join(root, 'app.mjs'), 'utf8'), 'old\n');
