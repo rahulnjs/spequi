@@ -43,6 +43,8 @@ import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent
 import { sendFeedback } from './feedback-send.mjs';
 import { saveChangeBranch, branchPalette, switchBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
+import { changeRule } from './project-rules.mjs';
+import { renderRulesPanels, renderRulesSide, highlightRules } from './rules-view.mjs';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 function tokenMatches(actual, expected) {
@@ -210,6 +212,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             '/assets/workflow.js',
             '/assets/studio.css',
             '/assets/studio.js',
+            '/assets/rules.js',
             '/assets/session.js',
             '/assets/requests.js',
             '/assets/permissions.js',
@@ -457,6 +460,15 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       }
       if (url.pathname === '/api/feedback')
         return send(response, 201, JSON.stringify(await sendFeedback(root, payload)), 'application/json');
+      if (url.pathname === '/api/rules') {
+        const rules = await highlightRules(await changeRule(root, payload));
+        return send(
+          response,
+          200,
+          JSON.stringify({ rules, panels: renderRulesPanels(rules, { icon }), side: renderRulesSide(rules, { icon }) }),
+          'application/json',
+        );
+      }
       if (url.pathname === '/api/switch-branch') {
         const jobs = await jobReader.read();
         const busy = jobs.find((job) => !job.hiddenAt && pendingStatuses.includes(job.status));
@@ -752,6 +764,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       broadcast('agent');
       return;
     }
+    // Rule edits are applied by their own request, and refreshing here would close the open rules dialog.
+    if (watched === path.join(root, 'openspec', 'config.yaml') || watched === path.join(root, 'openspec', 'config.yml')) return;
     if (watched.startsWith(runtime(root, 'jobs') + path.sep)) {
       const id = path.basename(watched).match(/^([a-zA-Z0-9_-]+)\.json$/)?.[1];
       if (id) jobReader.invalidate(id);

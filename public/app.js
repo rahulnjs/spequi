@@ -548,9 +548,15 @@
     if (generation !== undefined && generation !== navigationGeneration) event.detail.shouldSwap = false;
     if (filesLoading?.xhr === event.detail.xhr && event.detail.xhr.status >= 400) event.detail.shouldSwap = false;
   });
+  let railScroll = 0;
+  document.addEventListener('htmx:beforeSwap', () => {
+    railScroll = document.querySelector('.rail-nav')?.scrollTop || 0;
+  });
   document.addEventListener('htmx:afterSwap', () => {
     restore();
     initializeDiff();
+    const rail = document.querySelector('.rail-nav');
+    if (rail && railScroll) rail.scrollTop = railScroll;
     if (preserveReader) {
       const reader = readingViewport();
       if (reader) {

@@ -38,10 +38,10 @@ function documentDescription(text = '') {
   return description.length > 180 ? `${description.slice(0, 177)}…` : description;
 }
 
-export async function renderStudio({ root, selected, jobs, agent, params = {}, changes = [], draft, getReadiness, getGitInfo }, helpers) {
+export async function renderStudio({ root, selected, jobs, agent, params = {}, changes = [], draft, rules = null, getReadiness, getGitInfo }, helpers) {
   const { icon, link, badge } = helpers;
   if (!selected)
-    return renderCreation({ jobs, params, agent, changes, draft }, { ...helpers, renderQuestions: jobQuestions });
+    return renderCreation({ jobs, params, agent, changes, draft, rules }, { ...helpers, renderQuestions: jobQuestions });
   const state = await lifecycleState(root, selected.id, { jobs, selected, getReadiness });
   // A new spec keeps its request page until the agent has written the first planning document.
   const firstPlan =
@@ -53,7 +53,7 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
         );
   if (firstPlan && !(selected.files || []).length)
     return renderCreation(
-      { jobs, params: { ...params, creation: firstPlan.id }, agent, changes, draft },
+      { jobs, params: { ...params, creation: firstPlan.id }, agent, changes, draft, rules },
       { ...helpers, renderQuestions: jobQuestions },
     );
   const planningNotes = await listComments(root, artifactReviewID(selected.id));

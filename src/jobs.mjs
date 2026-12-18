@@ -14,6 +14,7 @@ import { localReadiness } from './openspec-cli.mjs';
 import { capturePlan, planningActions } from './studio-plans.mjs';
 import { trackEvent } from './analytics.mjs';
 import { changeBranch, saveChangeBranch, validateBranch, confirmChangeBranch, checkoutChangeBranch } from './branches.mjs';
+import { rulesForAgent } from './project-rules.mjs';
 
 export const actions = [
   'explore',
@@ -496,7 +497,7 @@ export async function claimNext(root, agent = 'Spequi Agent', sessionId) {
     };
     if (['impact', 'verify'].includes(job.action))
       await fs.mkdir(await within(root, job.action === 'impact' ? '.spequi/impact' : '.spequi/verification'), { recursive: true });
-    job.instructions = instructions(job);
+    job.instructions = (job.action === 'commit-message' ? '' : await rulesForAgent(root).catch(() => '')) + instructions(job);
     return await withLock(runtime(root, `job-${job.id}.lock`), async () => {
       const current = await getJob(root, job.id);
       if (current.status !== 'running' || current.claimToken !== job.claimToken)
