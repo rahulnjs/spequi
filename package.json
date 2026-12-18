@@ -70,7 +70,10 @@
     "graph": "node scripts/graph.mjs",
     "e2e": "node scripts/e2e.mjs",
     "check:package": "node scripts/check-package.mjs",
-    "publish:edition": "node scripts/publish.mjs",
+    "publish:open": "node scripts/publish.mjs open --publish",
+    "publish:sber": "node scripts/publish.mjs sber --publish",
+    "publish:open:dry": "node scripts/publish.mjs open",
+    "publish:sber:dry": "node scripts/publish.mjs sber",
     "smoke:package": "node scripts/smoke-package.mjs",
     "smoke:npx": "node scripts/smoke-npx.mjs",
     "prepare:test-cli": "node scripts/prepare-test-cli.mjs"
