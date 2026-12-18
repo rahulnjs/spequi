@@ -550,16 +550,36 @@
     return save;
   };
   let saveTimer;
+  let draftRequest = Promise.resolve();
+  async function ensureDraft(form) {
+    const assigned = form.querySelector('[name="draftId"]');
+    if (assigned.value) return;
+    // Adopt the scope already rendered for this page so earlier uploads keep resolving.
+    const current = form.dataset.attachmentScope || '';
+    const scope = /^draft-[a-zA-Z0-9_-]+$/.test(current) ? current : `draft-${crypto.randomUUID()}`;
+    form.dataset.attachmentScope = scope;
+    form.dataset.preview = scope;
+    assigned.value = scope.slice(6);
+    await window.spequiSaveDraft(form);
+    const url = new URL(location.href);
+    url.searchParams.set('draft', assigned.value);
+    history.replaceState(history.state, '', url.pathname + url.search);
+  }
+  window.spequiEnsureDraft = ensureDraft;
   function scheduleSave(event) {
     const form = event.target.closest('[data-create-spec]');
     if (!form || form.dataset.draftSubmitting || form.dataset.draftSubmitted) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      void window.spequiSaveDraft(form).catch(() => {});
+      draftRequest = draftRequest
+        .then(() => ensureDraft(form))
+        .then(() => window.spequiSaveDraft(form))
+        .catch(() => {});
     }, 500);
   }
   document.addEventListener('input', scheduleSave);
   document.addEventListener('change', scheduleSave);
+  document.addEventListener('spequi-attachments-changed', scheduleSave);
   document.addEventListener('htmx:beforeRequest', (event) => {
     if (!event.detail?.elt?.matches('a,form,input')) return;
     const form = document.querySelector('[data-create-spec]');
@@ -586,7 +606,12 @@
             detail: { message: action === 'dismiss' ? 'Dismissed from inbox. History kept.' : 'Retry queued.' },
           }),
         );
-      } else feedback(action === 'delete' ? 'Request removed.' : 'Request cancelled.');
+      } else {
+        feedback('');
+        document.dispatchEvent(
+          new window.CustomEvent('spequi-toast', { detail: { message: action === 'delete' ? 'Request removed.' : 'Request cancelled.' } }),
+        );
+      }
       await Promise.all([activity(), loadRequests(), window.spequiRefreshAgent?.()]);
     } catch (error) {
       feedback(error.message, true);

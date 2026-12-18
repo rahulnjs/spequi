@@ -21,7 +21,14 @@
   function renderImageDraft(node) {
     const host = node.querySelector('[data-comment-images]');
     if (!host) return;
-    if (!imageDrafts.has(key(node)) && node.dataset.attachments) imageDrafts.set(key(node), JSON.parse(node.dataset.attachments));
+    const seeded = node.dataset.commentImageSeeds;
+    if (seeded && !imageDrafts.has(key(node))) {
+      try {
+        imageDrafts.set(key(node), JSON.parse(seeded) || []);
+      } catch {
+        imageDrafts.set(key(node), []);
+      }
+    }
     const images = imageDrafts.get(key(node)) || [];
     host.replaceChildren();
     for (const image of images) {
@@ -33,30 +40,32 @@
         const picture = document.createElement('img');
         picture.src = image.url;
         picture.alt = image.name;
+        picture.addEventListener('error', () =>
+          picture.replaceWith(Object.assign(document.createElement('span'), { className: 'comment-image-broken', textContent: 'File' })),
+        );
         tile.append(picture);
       } else {
-        const label = document.createElement('span'),
-          extension = image.name.includes('.') ? image.name.split('.').at(-1).slice(0, 5) : 'file';
-        label.className = 'comment-file-draft';
-        label.setAttribute('role', 'img');
-        label.setAttribute('aria-label', image.name);
-        label.innerHTML =
-          '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
-        label.append(extension);
-        tile.append(label);
+        const file = Object.assign(document.createElement('a'), {
+          className: 'comment-image-file',
+          href: image.url,
+          download: image.name,
+          textContent: 'File',
+        });
+        tile.append(file);
       }
       remove.type = 'button';
       remove.dataset.commentImageRemove = image.id;
-      remove.setAttribute('aria-label', `Remove ${image.name}`);
+      remove.className = 'comment-image-remove';
       remove.innerHTML =
-        '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+      remove.setAttribute('aria-label', `Remove ${image.name}`);
+      remove.title = `Remove ${image.name}`;
       tile.append(remove);
       host.append(tile);
     }
     const textarea = node.querySelector('textarea[name=body],textarea[name=message]');
     if (textarea) textarea.required = !images.length;
-    const submit = node.querySelector('[type=submit]') || document.querySelector(`[type=submit][form="${node.id}"]`);
-    if (submit)
+    for (const submit of node.querySelectorAll('[type=submit]'))
       submit.disabled =
         saving.has(key(node)) ||
         imageUploads.has(key(node)) ||
@@ -70,20 +79,30 @@
       imageDrafts.set(key(node), []);
       renderImageDraft(node);
     },
+    upload: (node, files) => uploadImages(node, files),
   };
   // New spec attachments are saved with the draft.
   const saveIdea = (node) => {
     if (node.hasAttribute('data-create-spec')) node.dispatchEvent(new Event('input', { bubbles: true }));
   };
   async function uploadImages(node, files) {
-    const id = key(node),
-      selected = [...files];
-    if (imageUploads.has(id) || saving.has(id) || node.getAttribute('aria-busy') === 'true') return;
+    const selected = [...files];
+    if (imageUploads.has(key(node)) || saving.has(key(node)) || node.getAttribute('aria-busy') === 'true') return;
     const report = node.querySelector('[data-composer-feedback]');
-    if ((imageDrafts.get(id)?.length || 0) + selected.length > 4) {
+    if ((imageDrafts.get(key(node))?.length || 0) + selected.length > 4) {
       report.textContent = 'Attach up to four files.';
       return;
     }
+    if (node.hasAttribute('data-create-spec') && window.spequiEnsureDraft) {
+      report.textContent = 'Adding attachments…';
+      try {
+        await window.spequiEnsureDraft(node);
+      } catch (error) {
+        report.textContent = error.message;
+        return;
+      }
+    }
+    const id = key(node);
     imageUploads.add(id);
     renderImageDraft(node);
     report.textContent = 'Adding attachments…';
@@ -102,15 +121,20 @@
           reader.onerror = () => reject(new Error('Could not read this file.'));
           reader.readAsDataURL(file);
         });
-        const response = await fetch(`/api/reviews/${encodeURIComponent(node.dataset.attachmentScope)}/attachments`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content,
+        const response = await fetch(
+          node.dataset.attachmentScope.startsWith('draft-')
+            ? `/api/drafts/${encodeURIComponent(node.dataset.attachmentScope.slice(6))}/attachments`
+            : `/api/reviews/${encodeURIComponent(node.dataset.attachmentScope)}/attachments`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content,
+            },
+            body: JSON.stringify({ name: file.name, data }),
           },
-          body: JSON.stringify({ name: file.name, data }),
-        });
+        );
         const result = await response.json();
         if (!response.ok || !result.image) throw new Error(result.error || 'Could not upload this file.');
         imageDrafts.set(id, [...(imageDrafts.get(id) || []), result.image]);
@@ -120,16 +144,22 @@
       report.textContent = error.message;
     } finally {
       imageUploads.delete(id);
-      for (const active of attachmentForms().filter((form) => key(form) === id)) {
+      const forms = attachmentForms().filter((form) => key(form) === id);
+      for (const active of forms) {
         renderImageDraft(active);
         saveIdea(active);
         if (active.id === 'review-comment-form') showSelection(active);
       }
+      if (forms.some((active) => active.hasAttribute('data-create-spec')))
+        forms[forms.findIndex((active) => active.hasAttribute('data-create-spec'))].dispatchEvent(
+          new Event('spequi-attachments-changed', { bubbles: true }),
+        );
     }
   }
   document.addEventListener('paste', (event) => {
     const node = event.target.closest('form[data-attachment-scope]');
     if (!node) return;
+    if (node.dataset.attachmentBlocked === 'true') return;
     const files = [...(event.clipboardData?.files || [])];
     if (!files.length) return;
     event.preventDefault();
@@ -166,9 +196,14 @@
       renderImageDraft(node);
       saveIdea(node);
       if (node.id === 'review-comment-form') showSelection(node);
+      if (node.hasAttribute('data-create-spec')) node.dispatchEvent(new Event('spequi-attachments-changed', { bubbles: true }));
     }
   });
   document.addEventListener('htmx:afterSwap', () => attachmentForms().forEach(renderImageDraft));
+  document.addEventListener(
+    'spequi-attachments-changed',
+    (event) => event.target.closest?.('[data-attachment-scope]') && renderImageDraft(event.target.closest('[data-attachment-scope]')),
+  );
   function remember() {
     const node = form();
     if (!node) return;
@@ -723,7 +758,7 @@
               target.scrollLeft = state.left;
             }
           }
-          feedback('Comment removed.');
+          document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Comment removed.' } }));
         }
       } catch (error) {
         const local = document.contains(node) ? node : deleteForms(scope, id)[0];
@@ -815,7 +850,8 @@
               target.scrollLeft = state.left;
             }
           }
-        if (form()?.dataset.preview === node.dataset.preview) feedback('Comment saved.');
+        if (form()?.dataset.preview === node.dataset.preview)
+          document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Comment saved.' } }));
       } catch (error) {
         if (form() && key(form()) === submittedKey) feedback(error.message, true);
       } finally {

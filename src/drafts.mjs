@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { runtime, readJSON, writeJSON, withLock, safeID, within } from './files.mjs';
 import { listJobs, pendingStatuses } from './jobs.mjs';
-import { commentImages } from './review-images.mjs';
 
 const file = (root, id) => runtime(root, 'drafts', `${safeID(id)}.json`);
 export async function listDrafts(root) {
@@ -15,7 +14,14 @@ export async function listDrafts(root) {
   );
   return drafts.filter(Boolean).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
-export async function saveDraft(root, { id = randomUUID(), change = '', message = '', branch = '', planMode = 'next', attachments = [] }) {
+const attachmentID = (id) => typeof id === 'string' && /^[a-f0-9-]{36}\.[a-z0-9]{1,12}$/.test(id);
+const attachmentIDs = (value) => {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 4 || new Set(value).size !== value.length || !value.every(attachmentID))
+    throw new Error('Invalid draft attachments');
+  return value;
+};
+export async function saveDraft(root, { id = randomUUID(), change = '', message = '', branch = '', planMode = 'next', attachments }) {
   safeID(id);
   if (
     typeof change !== 'string' ||
@@ -27,7 +33,7 @@ export async function saveDraft(root, { id = randomUUID(), change = '', message 
     !['next', 'full'].includes(planMode)
   )
     throw new Error('Invalid planning draft');
-  const files = await commentImages(root, `draft-${id}`, attachments);
+  const savedAttachments = attachmentIDs(attachments);
   return withLock(runtime(root, `draft-${id}.lock`), async () => {
     const previous = await readJSON(file(root, id));
     if (previous?.creationId) throw new Error('This idea was submitted. Continue from its planning workspace.');
@@ -39,13 +45,16 @@ export async function saveDraft(root, { id = randomUUID(), change = '', message 
       message,
       branch,
       planMode,
-      attachments: files,
+      attachments: savedAttachments ?? (previous?.attachments || []),
     };
     await writeJSON(file(root, id), draft);
     return draft;
   });
 }
-export async function submitDraft(root, id, create) {
+export async function draftAttachments(root, id) {
+  return (await readJSON(file(root, id)))?.attachments || [];
+}
+export async function submitDraft(root, id, create, attachments) {
   return withLock(runtime(root, `draft-${safeID(id)}.lock`), async () => {
     const draft = await readJSON(file(root, id));
     if (!draft) throw new Error('The draft was deleted. Start a new idea.');
@@ -53,7 +62,8 @@ export async function submitDraft(root, id, create) {
       const job = (await listJobs(root)).find((job) => job.id === draft.creationId);
       if (job) return job;
     }
-    const job = await create();
+    const ids = attachmentIDs(attachments);
+    const job = await create(ids);
     await writeJSON(file(root, id), {
       ...draft,
       creationId: job.id,
@@ -61,6 +71,7 @@ export async function submitDraft(root, id, create) {
       message: job.message,
       branch: job.branch || '',
       planMode: job.planMode,
+      attachments: ids ?? (draft.attachments || []),
       updatedAt: new Date().toISOString(),
     });
     return job;
@@ -149,6 +160,8 @@ export async function deleteDraft(root, id, { deletePlan = false } = {}) {
       await fs.rm(await within(root, `openspec/changes/${draft.change}`), { recursive: true, force: true });
     }
     await fs.rm(file(root, id), { force: true });
+    // A submitted draft's attachments belong to the request history, which keeps pointing at them.
+    if (!draft.creationId) await fs.rm(runtime(root, 'reviews', safeID(id)), { recursive: true, force: true });
     return { deleted: true };
   });
 }

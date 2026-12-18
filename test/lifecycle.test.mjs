@@ -279,7 +279,7 @@ test('an Update spec request stays on the page and opens current activity', asyn
   const { document, window } = parseHTML('<meta name="csrf-token" content="csrf"><div id="workspace" data-change="flow"><form id="studio-composer" data-lifecycle-form action="/api/lifecycle/actions"><input name="action" type="hidden" value="revise-plan"><input name="change" type="hidden" value="flow"><textarea name="message">Requested update</textarea><button type="submit">Update spec</button><div data-lifecycle-feedback></div></form></div>');
   let redirected = false, refreshed = 0;
   document.addEventListener('workspace-updated', () => refreshed++);
-  vm.runInNewContext(await fs.readFile(new URL('../public/workflow.js', import.meta.url), 'utf8'), { document, window, location: { assign() { redirected = true; } }, fetch: async () => ({ ok: true, json: async () => ({ job: { change: 'flow', status: 'queued' }, url: '/?change=flow&view=studio' }) }) });
+  vm.runInNewContext(await fs.readFile(new URL('../public/workflow.js', import.meta.url), 'utf8'), { document, window, location: { pathname: '/', search: '?change=flow&view=studio', href: 'http://localhost/?change=flow&view=studio', assign() { redirected = true; } }, fetch: async () => ({ ok: true, json: async () => ({ job: { change: 'flow', status: 'queued' }, url: '/?change=flow&view=studio' }) }) });
   document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
   await new Promise(done => setTimeout(done, 0));
   assert.equal(redirected, false); assert.equal(refreshed, 1);

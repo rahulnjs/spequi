@@ -1565,50 +1565,54 @@
 }
 .comment-image-draft {
   position: relative;
-  width: 72px;
-  height: 72px;
-  overflow: hidden;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--panel);
+  overflow: hidden;
 }
 .comment-image-draft img {
-  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
-.comment-file-draft {
+.comment-image-file {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  width: 100%;
   height: 100%;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 11px;
+  color: var(--accent-text);
 }
-.comment-file-draft svg {
-  width: 26px;
-  height: 26px;
-}
-.comment-image-draft button {
+.comment-image-draft > .comment-image-remove {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 2px;
+  right: 2px;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   min-height: 0;
   padding: 0;
-  border: 1px solid rgb(255 255 255/0.35);
+  border: 0;
   border-radius: 50%;
-  background: rgb(15 18 24/0.68);
+  background: rgba(20, 24, 36, 0.75);
   color: #fff;
   cursor: pointer;
+  line-height: 1;
+  z-index: 1;
+}
+.comment-image-remove > svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+.comment-image-draft > .comment-image-remove:hover {
+  background: rgba(20, 24, 36, 0.92);
 }
 .comment-image-draft button:hover {
   background: rgb(15 18 24/0.9);
@@ -1672,6 +1676,15 @@
 }
 .comment-image-drafts:empty {
   display: none;
+}
+.comment-image-broken {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 10px;
+  color: var(--muted);
 }
 .comment-image > svg {
   width: 24px;

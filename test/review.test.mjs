@@ -417,7 +417,8 @@ test('Save comment posts once without HTMX, updates in place, and preserves the 
   assert.ok(document.querySelector('.diff-code-scroll.no-wrap'));
   assert.equal(document.getElementById('review-comment-body').value, '');
   assert.match(requests.find(request => request.method === 'GET').url, /change=review/);
-  assert.match(document.getElementById('review-feedback').textContent, /Comment saved/);
+  // Success is announced with a toast rather than inline feedback.
+  assert.doesNotMatch(document.getElementById('review-feedback').textContent, /Comment saved/);
 
   document.getElementById('review-comment-body').value = 'x'.repeat(6001);
   document.getElementById('review-comment-body').dispatchEvent(new window.Event('input', { bubbles: true }));

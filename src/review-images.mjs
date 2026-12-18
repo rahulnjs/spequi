@@ -4,9 +4,11 @@ import { within, safeID, readJSON, writeJSON, withLock } from './files.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const imageID = (id) => /^[a-f0-9-]{36}\.[a-z0-9]{1,12}$/.test(id || '');
-const imagePath = (scope, id) => `.spequi/reviews/${safeID(scope)}/images/${id}`;
+const imagePath = (scope, id) => `.spequi/reviews/${scopeID(scope)}/images/${id}`;
+const scopeID = (scope) => safeID(String(scope).replace(/^draft-/, ''));
+const draftScope = (scope) => /^draft-/.test(String(scope));
 
-export async function readReviewImage(root, scope, id) {
+export async function readReviewImage(root, scope, id, requested = scope) {
   if (!imageID(id)) throw new Error('Invalid attachment reference');
   const file = imagePath(scope, id);
   const metadata = await readJSON(await within(root, file + '.json'));
@@ -18,12 +20,13 @@ export async function readReviewImage(root, scope, id) {
     type: { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }[id.split('.').at(-1)] || 'application/octet-stream',
     id,
     file,
-    url: `/api/reviews/${scope}/images/${id}`,
+    url: `${draftScope(requested) ? '/api/drafts/' + scopeID(requested) : '/api/reviews/' + requested}/images/${id}`,
     bytes,
   };
 }
 
 export async function saveReviewImage(root, scope, { name, data }) {
+  const stored = scopeID(scope);
   safeID(scope);
   if (typeof data !== 'string' || data.length > 7 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data))
     throw new Error('Choose a file up to 5 MiB');
@@ -52,20 +55,32 @@ export async function saveReviewImage(root, scope, { name, data }) {
         : ['application/octet-stream', extension];
   if (png && (!bytes.readUInt32BE(16) || !bytes.readUInt32BE(20) || bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 40000000))
     throw new Error('Choose an image smaller than 40 megapixels');
-  return withLock(await within(root, `.spequi/reviews/${scope}/images.lock`), async () => {
-    const directory = await within(root, `.spequi/reviews/${scope}/images`);
+  return withLock(await within(root, `.spequi/reviews/${stored}/images.lock`), async () => {
+    const directory = await within(root, `.spequi/reviews/${stored}/images`);
     await fs.mkdir(directory, { recursive: true });
     let size = 0;
     for (const file of await fs.readdir(directory))
-      if (imageID(file)) size += (await fs.stat(await within(root, imagePath(scope, file)))).size;
+      if (imageID(file)) size += (await fs.stat(await within(root, imagePath(stored, file)))).size;
     if (size + bytes.length > 100 * 1024 * 1024) throw new Error('This review has reached its 100 MiB attachment limit');
     const id = `${randomUUID()}.${format[1]}`,
-      file = imagePath(scope, id);
+      file = imagePath(stored, id);
     const metadata = { name, type: format[0], size: bytes.length, hash: digest(bytes) };
     await fs.writeFile(await within(root, file), bytes, { flag: 'wx', mode: 0o600 });
     await writeJSON(await within(root, file + '.json'), metadata);
-    return { ...metadata, id, file, url: `/api/reviews/${scope}/images/${id}` };
+    return { ...metadata, id, file, url: (draftScope(scope) ? `/api/drafts/${stored}` : `/api/reviews/${scope}`) + `/images/${id}` };
   });
+}
+
+async function owningScope(root, id) {
+  const base = await within(root, '.spequi/reviews');
+  for (const name of await fs.readdir(base).catch(() => [])) {
+    if (!(await readJSON(await within(root, `.spequi/reviews/${name}/images/${id}.json`)))) continue;
+    const reviewed =
+      (await readJSON(await within(root, `.spequi/reviews/${name}/scope.json`))) ||
+      (await readJSON(await within(root, `.spequi/jobs/${name}.json`)));
+    return reviewed ? name : `draft-${name}`;
+  }
+  return null;
 }
 
 export async function commentImages(root, scope, value = []) {
@@ -78,8 +93,19 @@ export async function commentImages(root, scope, value = []) {
   if (!Array.isArray(ids) || ids.length > 4 || new Set(ids).size !== ids.length) throw new Error('Attach up to four files');
   return Promise.all(
     ids.map(async (id) => {
-      const { bytes, ...image } = await readReviewImage(root, scope, id);
-      return image;
+      const resolve = async (requested) => {
+        const { bytes, ...image } = await readReviewImage(root, requested, id, requested);
+        return image;
+      };
+      try {
+        return await resolve(scope);
+      } catch (error) {
+        if (error.message !== 'Attachment not found') throw error;
+        // An upload can land in a different scope than the form later reports; attachment ids are unique, so use the owner.
+        const owner = await owningScope(root, id);
+        if (!owner) throw error;
+        return resolve(owner);
+      }
     }),
   );
 }

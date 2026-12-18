@@ -73,10 +73,18 @@
       })),
     );
   }
+  function notify(message) {
+    document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
+  }
   function show(form, text, error = false, id = key(form)) {
-    if (error && form.hasAttribute('data-create-spec')) {
+    if (!error) {
+      feedback.delete(id);
+      notify(text);
+      return;
+    }
+    if (form.hasAttribute('data-create-spec')) {
       clearFeedback(form, id);
-      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: text } }));
+      notify(text);
       return;
     }
     feedback.set(id, { text, error });
@@ -178,9 +186,14 @@
       const id = key(form),
         workspace = document.getElementById('workspace');
       if (busy.has(id) || window.spequiAttachments?.busy(form)) return;
+      if (form.hasAttribute('data-create-spec') && window.spequiEnsureDraft) await window.spequiEnsureDraft(form);
       const payload = {};
       for (const input of form.querySelectorAll('[name]')) if (input.type !== 'radio' || input.checked) payload[input.name] = input.value;
       if (form.hasAttribute('data-attachment-scope')) payload.attachments = window.spequiAttachments?.ids(form) || [];
+      if (form.hasAttribute('data-create-spec') && !payload.message.trim() && !payload.attachments?.length) {
+        show(form, 'Describe what should change or attach a reference.', true);
+        return;
+      }
       if (form.hasAttribute('data-studio-composer')) {
         payload.action = payload.intent;
         delete payload.intent;
@@ -222,6 +235,7 @@
           if (window.spequiSaveDraft) await window.spequiSaveDraft(form);
           form.dataset.draftSubmitting = 'true';
         }
+        const page = location.pathname + location.search;
         if (
           endpoint === '/api/lifecycle/actions' ||
           endpoint === '/api/lifecycle/command' ||
@@ -290,8 +304,9 @@
           if (form.hasAttribute('data-attachment-scope')) window.spequiAttachments?.clear(form);
         }
         // Do not redirect a response belonging to a page the user has already left.
-        if (result.url && workspace === document.getElementById('workspace')) {
-          const isCurrentChange = result.job?.change && result.job.change === workspace.dataset.change;
+        // A background workspace refresh replaces #workspace without changing the URL, so match on the page instead.
+        if (result.url && page === location.pathname + location.search) {
+          const isCurrentChange = result.job?.change && result.job.change === document.getElementById('workspace')?.dataset.change;
           if (!isCurrentChange || result.finishedPlanning) {
             location.assign(result.url);
             return;
