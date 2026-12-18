@@ -1442,7 +1442,8 @@
   display: block;
   font-size: 12px;
   margin-top: 4px;
-  color: inherit;
+  color: var(--muted);
+  font-weight: 400;
 }
 .studio-creation-guide h2 {
   font-size: 15px;
