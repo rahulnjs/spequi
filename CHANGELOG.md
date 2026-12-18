@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 2.1.1 — 2026-12-18
+
+Internal Spequi 2.1.1 merged in, published as spequi and @sberspace/spequi.
+
+### New
+
+- Project rules page: per-artifact rules your agent follows for every plan.
+- Live diff generation shows the file your agent is editing; regenerate a diff with its review comments.
+- Switch or create branches from the sidebar, a History tab per change, and staged updates that apply on next start.
+
+### Improved
+
+- One question modal and a progress card for planning and spec updates.
+- Fira Code for code and diffs; changed files sit under the selected change.
+- GigaCode sessions pre-approve Spequi commands and stay in auto-edit mode.
+
+### Fixed
+
+- A stale diff can only be regenerated, never applied.
+- Update spec appears only for comments not yet sent.
+- Inventory and Git state are cached briefly so large projects stay responsive.
+
 ## 0.1.11 — 2026-11-29
 
 - Answer Claude Code, Codex and GigaCode permission prompts in the workspace: **Allow once**, **Always allow**, **Deny**, or a confirmed 5-minute auto-allow. `init` installs the hooks; restart your agent afterwards, and trust the hook with `/hooks` in Codex.

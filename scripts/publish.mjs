@@ -32,7 +32,7 @@ if (name !== 'spequi') {
     if (stat.isDirectory()) return Promise.all((await fs.readdir(file)).map((entry) => rewrite(path.join(file, entry))));
     if (!/\.(md|mjs|html)$/.test(file)) return;
     const text = await fs.readFile(file, 'utf8');
-    const next = text.replace(/(?<![\w@/.-])spequi@/g, `${name}@`);
+    const next = text.replace(/(?<![\w@/.-])spequi@/g, `${name}@`).replace(/(npx (?:--yes )?)spequi(?=\s)/g, `$1${name}`);
     if (next !== text) await fs.writeFile(file, next);
   };
   await Promise.all(texts.map((entry) => rewrite(path.join(stage, entry))));
