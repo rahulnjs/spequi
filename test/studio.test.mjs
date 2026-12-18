@@ -1,4 +1,4 @@
-import { readyDocument, planningFixture } from './helpers.mjs';
+import { readyDocument, planningFixture, settle } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -96,6 +96,7 @@ test('Studio serves header stages, plan comparisons and local assets without a L
   assert.match(document.querySelector('.studio-comparison section:first-child').textContent, /Original plan/);
   assert.match(document.querySelector('.studio-comparison section:last-child').textContent, /Revised plan/);
   await fs.unlink(path.join(root, 'openspec/changes/flow/design.md'));
+  await settle();
   document = await get('change=flow&view=studio&plan=design.md&compare=1');
   assert.match(document.querySelector('.studio-comparison section:first-child').textContent, /New design/);
   assert.match(document.querySelector('.studio-comparison section:last-child').textContent, /removed/);
@@ -218,6 +219,7 @@ test('Studio runs the real same-session conversation, revision, preview, apply a
   await fs.mkdir(path.join(root, 'openspec/changes/archive'), { recursive: true });
   await fs.rename(path.join(root, 'openspec/changes/flow'), path.join(root, 'openspec/changes/archive/2026-11-11-flow'));
   await updateJob(root, owned.id, owned.claimToken, 'finish', 'Archived flow.');
+  await settle();
   document = await get('finish');
   assert.equal(document.querySelector('#workspace').dataset.change, '2026-11-11-flow');
   assert.equal(document.querySelector('#studio-message').disabled, true);

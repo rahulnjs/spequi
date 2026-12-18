@@ -141,7 +141,7 @@ export async function renderPreview({ root, params, selected, agent, context, co
     const progress = pending
       ? `<div class="diff-generation-status" role="status"><div class="diff-generation-head"><span class="badge ${pending.status === 'running' ? 'blue' : ''}">${e({ queued: 'Queued', running: 'Working', 'awaiting-input': 'Answer needed' }[pending.status] || pending.status)}</span>${elapsed}</div>${pending.logs
           .slice(-1)
-          .map((log) => `<p>${e(log.message)}</p>`)
+          .map((log) => `<p${pending.status === 'running' ? ' class="working-text"' : ''}>${e(log.message)}</p>`)
           .join('')}</div>`
       : '';
     const attach =

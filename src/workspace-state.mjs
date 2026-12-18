@@ -4,6 +4,7 @@ import { localReadiness } from './openspec-cli.mjs';
 // Browsing never waits for a CLI process. Mutating actions still use fresh localReadiness.
 export function createWorkspaceState(root, { check = localReadiness, changed = () => {} } = {}) {
   let tree,
+    treeAt = 0,
     generation = 0,
     running = false,
     closed = false;
@@ -11,16 +12,20 @@ export function createWorkspaceState(root, { check = localReadiness, changed = (
     queue = new Set(),
     abort = new AbortController();
   async function data() {
+    if (tree && Date.now() - treeAt > 5000) tree = null;
     if (!tree) {
       const current = generation;
       const promise = inventory(root);
       tree = promise;
-      // Coalesce concurrent reads, but never serve a directory listing older than navigation.
-      promise
-        .finally(() => {
-          if (tree === promise && current === generation) tree = null;
-        })
-        .catch(() => {});
+      treeAt = Date.now();
+      promise.then(
+        () => {
+          if (tree === promise && current !== generation) tree = null;
+        },
+        () => {
+          if (tree === promise) tree = null;
+        },
+      );
     }
     return tree;
   }

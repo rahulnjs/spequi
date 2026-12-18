@@ -96,16 +96,16 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
         content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="completed" data-awaiting-input="false"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">Opening the proposal…</h1><section class="creation-panel" aria-label="Request status"><span class="creation-dot" aria-hidden="true"></span><div class="creation-live"><strong>Your plan is ready</strong></div><p class="creation-detail">The proposal opens as soon as it is ready.</p></section></div></div></section>`,
       };
     const attachments = (job.attachments || [])
-      .map(
-        (file) =>
-          `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer">${/^image\/(png|jpeg|webp)$/.test(file.type) ? `<img src="${e(file.url)}" alt="${e(file.name)}">` : ''}<span>${e(file.name)}</span></a>`,
-      )
+      .map((file) => {
+        const image = /^image\/(png|jpeg|webp)$/.test(file.type);
+        return `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer"${image ? ' data-image-preview aria-haspopup="dialog"' : ''}>${image ? `<img src="${e(file.url)}" alt="${e(file.name)}">` : `<span>${e(file.name)}</span>`}</a>`;
+      })
       .join('');
     const idea =
       job.message || attachments
         ? `<div class="creation-idea"><span class="creation-mark" aria-hidden="true"></span><strong>Your idea</strong><p>${e(job.message)}</p>${attachments}</div>`
         : '';
-    const panel = `<section class="creation-panel" aria-label="Request status"><span class="creation-dot" aria-hidden="true"></span><div class="creation-live"><strong>${e(activity)}</strong>${elapsedTime}</div><p class="creation-detail">${e(detail)}</p>${blocking ? '<button type="button" class="button primary creation-queue-action" data-requests-toggle>View current request</button>' : ''}${renderQuestions ? renderQuestions(job) : ''}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}<p class="creation-updated"><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></p></section>`;
+    const panel = `<section class="creation-panel" aria-label="Request status"><span class="creation-dot" aria-hidden="true"></span><div class="creation-live"><strong>${e(activity)}</strong>${elapsedTime}</div><p class="creation-detail${job.status === 'running' ? ' working-text' : ''}">${e(detail)}</p>${blocking ? '<button type="button" class="button primary creation-queue-action" data-requests-toggle>View current request</button>' : ''}${renderQuestions ? renderQuestions(job) : ''}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}<p class="creation-updated"><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></p></section>`;
     return {
       header,
       content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="${e(job.status)}" data-awaiting-input="${waiting}"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">${e(title)}</h1>${idea}${panel}<footer class="creation-foot"><p class="creation-note">${e(note)}</p>${cancel}${actions ? `<div class="creation-actions">${actions}</div>` : ''}</footer></div></div></section>`,

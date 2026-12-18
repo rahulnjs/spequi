@@ -222,10 +222,9 @@ test('guided flow keeps update and review together and applies from the diff', a
   const get = async view => readyDocument(viewer.origin + '/?change=flow&plan=specs/app/spec.md&view=' + view);
   let document = await get('studio');
   assert.equal(document.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Finish planning');
-  assert.equal(document.querySelector('#studio-planning-tools').hasAttribute('open'), false);
+  assert.equal(document.querySelector('#studio-planning-tools'), null);
   assert.match(document.querySelector('.studio-document').textContent, /welcome message/);
   assert.ok(document.querySelector('#studio-composer'));
-  assert.ok(document.querySelector('#studio-planning-tools #studio-action-plan-next'));
   await requestLifecycle(root, { action: 'finish-planning', change: 'flow' });
   await enqueue(root, { action: 'preview', change: 'flow' });
   const preview = await claimNext(root, 'Current agent');

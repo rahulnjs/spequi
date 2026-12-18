@@ -48,6 +48,7 @@ export async function readArtifact(root, file) {
   return fs.readFile(absolute, 'utf8');
 }
 export async function inventory(root) {
+  const branch = currentBranch(root);
   const discovered = (await walk(root, { filter: (relative) => relative === 'openspec' || relative.startsWith('openspec/') })).filter(
     (file) => file.endsWith('.md') || path.basename(file) === '.openspec.yaml',
   );
@@ -83,7 +84,7 @@ export async function inventory(root) {
       const rank = (file) => ({ 'proposal.md': 0, 'design.md': 1, 'tasks.md': 2 })[path.basename(file)] ?? 3;
       return rank(a) - rank(b) || a.localeCompare(b);
     });
-  return { name: path.basename(root), root, branch: await currentBranch(root), files, changes, specs };
+  return { name: path.basename(root), root, branch: await branch, files, changes, specs };
 }
 export async function requirementDiffs(root, change) {
   const prefix = `openspec/changes/${change.archived ? 'archive/' : ''}${change.id}/specs/`;

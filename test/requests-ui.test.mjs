@@ -14,7 +14,7 @@ async function drawer({ empty = false, requests, mode = 'all', agentState = {} }
   window.HTMLElement.prototype.focus = function () { active = this; };
   const job = { id: 'request-one', action: 'explore', change: 'feature', status: 'completed', message: 'Inspect the requirement', updatedAt: new Date().toISOString(), logs: [{ message: 'Checked' }] };
   vm.runInNewContext(script, { document, window, URL, URLSearchParams, location: { href: 'http://localhost/?change=feature' }, setTimeout, clearTimeout,
-    fetch: async url => ({ ok: true, json: async () => url.startsWith('/api/requests') ? requestPage(empty ? [] : requests || [job], Object.fromEntries(new URL(url, 'http://localhost').searchParams), { agent: agentState }) : { agent: agentState, attention: requestPage(empty ? [] : requests || [job], {}, { agent: agentState }).attention, revision: '[]', thread: '', drafts: [], active: [] } }) });
+    fetch: async url => ({ ok: true, json: async () => url.startsWith('/api/requests') ? requestPage(empty ? [] : requests || [job], Object.fromEntries(new URL(url, 'http://localhost').searchParams), { agent: agentState }) : { agent: agentState, attention: requestPage(empty ? [] : requests || [job], {}, { agent: agentState }).attention, notifications: [], revision: '[]', thread: '', drafts: [], active: [] } }) });
   await flush(); document.querySelector('[data-requests-toggle]').click(); await flush();
   return { document, window };
 }

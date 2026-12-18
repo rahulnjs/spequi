@@ -20,3 +20,5 @@ export async function planningFixture(root, change) {
   const draft = await saveDraft(root, { change, message: 'Planning fixture' });
   await writeJSON(runtime(root, 'drafts', `${draft.id}.json`), { ...draft, creationId: `fixture-${draft.id}` });
 }
+// The viewer caches the OpenSpec inventory briefly; file edits made behind its back land via the watcher.
+export const settle = () => new Promise((resolve) => setTimeout(resolve, 600));

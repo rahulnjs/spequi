@@ -18,8 +18,16 @@ function commentCard(comment, sourceHash, icon, inline = false) {
   });
 }
 
-export function renderDocumentDiscussion({ artifact, change, comments }, { icon }) {
-  return `<section class="document-discussion" id="document-discussion" aria-labelledby="document-discussion-title"><header><h2 id="document-discussion-title">Comments${comments.length ? ` <span>${comments.length}</span>` : ''}</h2><button type="button" class="button" data-comment-file data-general-document-comment hidden>${icon('comment')}Add a document comment</button></header><div class="document-discussion-list">${comments.map((comment) => commentCard(comment, artifact.sourceHash, icon)).join('')}</div><div data-document-composer-home>${renderCommentComposer({ file: artifact, scope: artifactReviewID(change.id), artifact: true, document: true }, { icon })}</div><div id="document-comment-feedback" role="status" aria-live="polite"></div></section>`;
+export function renderDocumentDiscussion({ artifact, change, comments, compact = false }, { icon }) {
+  // Compact keeps one collapsed composer under the document and defers the saved notes to the
+  // conversation panel; drop `compact` at the call site to restore the full section.
+  const header = compact
+    ? ''
+    : `<header><h2 id="document-discussion-title">Comments${comments.length ? ` <span>${comments.length}</span>` : ''}</h2><button type="button" class="button" data-comment-file data-general-document-comment hidden>${icon('comment')}Add a document comment</button></header>`;
+  const list = compact
+    ? ''
+    : `<div class="document-discussion-list">${comments.map((comment) => commentCard(comment, artifact.sourceHash, icon)).join('')}</div>`;
+  return `<section class="document-discussion${compact ? ' document-discussion-compact' : ''}" id="document-discussion" ${compact ? 'aria-label="Comments"' : 'aria-labelledby="document-discussion-title"'} data-comment-count="${comments.length}">${header}${list}<div data-document-composer-home>${renderCommentComposer({ file: artifact, scope: artifactReviewID(change.id), artifact: true, document: !compact }, { icon })}</div><div id="document-comment-feedback" role="status" aria-live="polite"></div></section>`;
 }
 
 // Positions come from raw lexer spans, never from rendered line wrapping.

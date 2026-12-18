@@ -1,3 +1,4 @@
+import { settle } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -315,6 +316,7 @@ test('switching changes opens Proposal and completed changes offer review withou
   assert.match(planning.querySelector('#review-details').textContent, /Planning/);
   assert.ok(planning.getElementById('generate-file-diff'));
   await put(root, `${prefix}/tasks.md`, '# Tasks\n- [x] First\n- [ ] Reopened\n');
+  await settle();
   const reopened = await get('/?change=all-done&view=preview');
   assert.equal(reopened.querySelector('.completed-change-state'), null);
   assert.match(reopened.querySelector('#review-details').textContent, /In progress/);

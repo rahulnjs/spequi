@@ -39,6 +39,7 @@ import { checkForUpdate } from './updates.mjs';
 import { viewerVersion } from './project.mjs';
 import { conversation } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
+import { sendFeedback } from './feedback-send.mjs';
 import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
 
@@ -341,12 +342,13 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
               url: origin.replace(/^https?:\/\//, ''),
               specs: `${changeCount} change${changeCount === 1 ? '' : 's'} · ${drafts.length} draft${drafts.length === 1 ? '' : 's'}`,
             };
-        // Warm readiness cache for the current change so plan=publish and created=1 navigation
-        // get a cached value on the first request instead of racing with the async queue.
+        const refresh = request.headers['x-spequi-refresh'] === '1';
         const paramsObj = Object.fromEntries(url.searchParams);
-        let warmCache;
-        // Only these views need readiness to choose what to show; other pages must not wait for the check.
-        if (paramsObj.change && (paramsObj.plan === 'publish' || paramsObj.created === '1'))
+        // Only publish and post-create navigation need a fresh synchronous check. Everything else
+        // reads the cached value and lets the background check refresh the page when it lands.
+        let warmCache = new Map();
+        const freshReadiness = !refresh && (paramsObj.plan === 'publish' || paramsObj.created === '1');
+        if (freshReadiness && paramsObj.change)
           try {
             warmCache = new Map([[paramsObj.change, await state._readinessCheck?.(root, paramsObj.change)]]);
           } catch {
@@ -359,8 +361,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           jobs,
           drafts,
           agent,
-          refresh: request.headers['x-spequi-refresh'] === '1',
-          getReadiness: (_root, change) => warmCache?.get(change) ?? state.readiness(change),
+          refresh,
+          getReadiness: (_root, change) => warmCache.get(change) ?? state.readiness(change),
         });
         return send(
           response,
@@ -423,6 +425,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         } else return send(response, 400, '', 'application/json');
         return send(response, 204, '');
       }
+      if (url.pathname === '/api/feedback')
+        return send(response, 201, JSON.stringify(await sendFeedback(root, payload)), 'application/json');
       if (url.pathname === '/api/drafts')
         return send(response, 200, JSON.stringify({ draft: await saveDraft(root, payload) }), 'application/json');
       if (url.pathname === '/api/change-branch') {

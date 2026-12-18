@@ -136,7 +136,7 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
     const document =
       file in current
         ? artifact
-          ? `<div data-document-content data-source-hash="${artifact.sourceHash}"><article class="prose studio-document document-prose">${renderReviewMarkdown(current[file], { sourceHash: artifact.sourceHash, comments: notes, icon, previous: versions.previous ? previous[file] || '' : undefined })}</article></div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes }, { icon })}`
+          ? `<div data-document-content data-source-hash="${artifact.sourceHash}"><article class="prose studio-document document-prose">${renderReviewMarkdown(current[file], { sourceHash: artifact.sourceHash, comments: notes, icon, previous: versions.previous ? previous[file] || '' : undefined })}</article></div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes, compact: true }, { icon })}`
           : `<article class="prose studio-document">${renderPlanMarkdown(current[file], versions.previous ? previous[file] || '' : undefined)}</article>`
         : '<p class="studio-empty">This document was removed from the current revision.</p>';
     if (artifact && allNotes.length)
@@ -154,7 +154,6 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
         : !state.readiness.planningComplete
           ? action('plan-next', state.readiness.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true)
           : action('finish-planning', 'Finish planning', true);
-    canvas += `<details class="studio-more" id="studio-planning-tools"><summary>Planning actions</summary><div class="studio-actions">${action('plan-next')}${action('propose')}${action('refresh', 'Refresh readiness')}</div></details>`;
     const showPush = state.readiness?.planningComplete && !following && (!params.plan || params.plan === 'publish');
     if (showPush) {
       selectedPlan = 'publish';

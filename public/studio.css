@@ -1559,6 +1559,15 @@
   background: var(--accent);
   animation: studio-breathe 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
 }
+.studio-progress p.studio-voice {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .studio-exchange [id^='studio-cancel-'] {
   display: flex;
   justify-content: flex-end;
@@ -2172,6 +2181,24 @@
   font-size: 12px;
   line-height: 1.6;
   margin: 3px 0 0;
+}
+.plan-published .plan-pull-request {
+  margin-top: 10px;
+}
+.plan-pull-request {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.plan-pull-request > .button {
+  min-height: 30px;
+}
+.plan-pull-request > small {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
   .studio-footer {

@@ -1217,6 +1217,21 @@
     flex-wrap: wrap;
   }
 }
+.document-discussion.document-discussion-compact {
+  padding: 0 var(--reader-pad) 34px;
+  border-top: 0;
+}
+.document-prose:has(+ .document-discussion-compact) {
+  padding-bottom: 18px;
+}
+.document-discussion-compact [data-document-composer-home] > .review-compose:not([open]) > summary {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .document-discussion.document-discussion-compact {
+    padding: 0 22px 26px 40px;
+  }
+}
 
 /* Diff threads occupy their actual side of an aligned comparison row. */
 .file-diff {
@@ -1635,6 +1650,9 @@
   font-size: 10px;
   overflow-wrap: anywhere;
   color: var(--accent-text);
+}
+.comment-image[data-image-preview] {
+  cursor: zoom-in;
 }
 .comment-image img {
   max-width: 100%;

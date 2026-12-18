@@ -1,4 +1,4 @@
-import { planningFixture } from './helpers.mjs';
+import { planningFixture, settle } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -178,7 +178,7 @@ test('drafts resume saved ideas, bind one planning request, and never delete unr
   assert.equal(reopened.querySelector('[data-create-spec]'), null, 'A submitted draft must reopen its request, not its editable idea form');
   assert.ok(reopened.querySelector(`#studio-cancel-${first.job.id}`));
   await assert.rejects(deleteDraft(root, draft.id), /active request/);
-  const claimed = await claimNext(root, 'Agent'); await put(root, 'openspec/changes/new-feature/proposal.md', '# Partial plan\n'); await updateJob(root, claimed.id, claimed.claimToken, 'fail', 'Stopped part way through planning');
+  const claimed = await claimNext(root, 'Agent'); await put(root, 'openspec/changes/new-feature/proposal.md', '# Partial plan\n'); await updateJob(root, claimed.id, claimed.claimToken, 'fail', 'Stopped part way through planning'); await settle();
   html = await (await fetch(viewer.origin + `/?change=new-feature&view=studio&draft=${draft.id}`)).text(); assert.match(html, /Partial plan/);
   await deleteDraft(root, draft.id, { deletePlan: true }); assert.equal(await exists(path.join(root, 'openspec/changes/new-feature')), false); assert.equal(await exists(path.join(root, 'openspec/changes/feature/proposal.md')), true);
   const unrelated = await saveDraft(root, { change: 'feature', message: 'Another idea' }); await assert.rejects(deleteDraft(root, unrelated.id, { deletePlan: true }), /Only planning files/);

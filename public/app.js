@@ -219,6 +219,30 @@
     navigationRequests = 0,
     navigationGeneration = 0,
     backgroundXHR = null;
+  const progressBar = document.createElement('div');
+  progressBar.id = 'page-progress';
+  progressBar.setAttribute('aria-hidden', 'true');
+  progressBar.append(document.createElement('span'));
+  document.body.append(progressBar);
+  let progressTimer;
+  function showProgress() {
+    if (progressTimer) return;
+    progressTimer = setTimeout(() => {
+      progressTimer = null;
+      progressBar.classList.add('active');
+      document.getElementById('workspace')?.setAttribute('aria-busy', 'true');
+    }, 140);
+  }
+  function hideProgress() {
+    clearTimeout(progressTimer);
+    progressTimer = null;
+    progressBar.classList.remove('active');
+    document.getElementById('workspace')?.removeAttribute('aria-busy');
+  }
+  function settleProgress() {
+    if (!navigationRequests) hideProgress();
+  }
+  window.addEventListener('pageshow', settleProgress);
   const drafts = {};
   const specDisclosures = new Map();
   const sourceDrafts = new Map(),
@@ -437,6 +461,7 @@
     } else if (event.detail?.target?.id === 'workspace' && event.detail?.elt?.matches('a,form,input')) {
       navigationGeneration++;
       navigationRequests++;
+      showProgress();
       if (xhr) {
         xhr.spequiNavigation = true;
         xhr.spequiGeneration = navigationGeneration;
@@ -482,6 +507,7 @@
     }
     if (!event.detail?.xhr?.spequiNavigation) return;
     navigationRequests = Math.max(0, navigationRequests - 1);
+    settleProgress();
     if (!navigationRequests && pendingRefresh) setTimeout(refresh, 100);
   });
   document.addEventListener('htmx:beforeSwap', (event) => {
@@ -517,6 +543,14 @@
   document.addEventListener('focusout', () => {
     if (pendingRefresh) setTimeout(refresh, 100);
   });
+  // Dialogs hold refreshes back; closing one has to release the update it deferred.
+  document.addEventListener(
+    'close',
+    (event) => {
+      if (event.target.tagName === 'DIALOG' && pendingRefresh) setTimeout(refresh, 100);
+    },
+    true,
+  );
   let navigationOpener;
   function setNavigation(open, opener) {
     if (open) navigationOpener = opener || document.querySelector('.mobile-menu');
@@ -820,6 +854,36 @@
 })();
 
 (() => {
+  let dialog;
+  const preview = (source, alt) => {
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.className = 'image-preview';
+      dialog.setAttribute('aria-label', 'Image preview');
+      dialog.innerHTML =
+        '<button type="button" class="icon-button image-preview-close" aria-label="Close image preview"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button><img alt="">';
+      document.body.append(dialog);
+      dialog.querySelector('img').addEventListener('click', () => dialog.close());
+      dialog.querySelector('.image-preview-close').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    }
+    const image = dialog.querySelector('img');
+    image.src = source;
+    image.alt = alt;
+    dialog.showModal();
+    dialog.querySelector('.image-preview-close').focus();
+  };
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-image-preview]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    preview(link.href, link.querySelector('img')?.alt || '');
+  });
+})();
+
+(() => {
   const panel = document.getElementById('privacy-settings');
   if (!panel) return;
   const form = panel.querySelector('[data-consent-form]');
@@ -883,4 +947,151 @@
       marker();
     })
     .catch(() => {});
+})();
+
+(() => {
+  const dialog = document.getElementById('draft-leave-dialog'),
+    note = document.getElementById('draft-leave-note');
+  if (!dialog || !note) return;
+  const sentences = {
+    queued: 'is queued for your agent and keeps its place while you are away.',
+    running: 'is still being written by your agent, which keeps running while you are away.',
+    'awaiting-input': 'is waiting for your answer and stays paused until you reply.',
+  };
+  const samePlace = (href) => {
+    const here = new URL(location.href),
+      next = new URL(href, location.href);
+    return ['change', 'draft', 'creation'].every((key) => (next.searchParams.get(key) || '') === (here.searchParams.get(key) || ''));
+  };
+  let approved = null;
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (approved || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest?.('#workspace a[hx-get]') || null;
+      if (!link) return;
+      const workspace = document.getElementById('workspace'),
+        stage = workspace?.dataset.draftBusy;
+      if (!stage || samePlace(link.getAttribute('href') || '')) return;
+      const busyChange = workspace.dataset.draftBusyChange || '';
+      const explanation =
+        stage === 'commit'
+          ? `Spequi is preparing the commit message${busyChange ? ` for ${busyChange}` : ' for these spec files'}. The request keeps running while you are away.`
+          : sentences[workspace.dataset.draftBusyStatus]
+            ? `${busyChange && busyChange !== (workspace.dataset.change || '') ? `The plan for ${busyChange}` : 'This spec'} ${sentences[workspace.dataset.draftBusyStatus]} Reopen it from Drafts.`
+            : '';
+      if (!explanation) return;
+      event.preventDefault();
+      approved = link;
+      note.textContent = explanation;
+      dialog.returnValue = '';
+      dialog.showModal();
+    },
+    true,
+  );
+  dialog.addEventListener('close', () => {
+    const link = approved;
+    approved = null;
+    if (dialog.returnValue !== 'confirm' || !link) return;
+    approved = link;
+    link.click();
+    approved = null;
+  });
+})();
+
+(() => {
+  const reveal = (event, show) => {
+    const tag = event.target.closest?.('.branch-tag') || null;
+    const tip = tag?.parentElement?.querySelector('.branch-full');
+    if (!tip) return;
+    if (!show) {
+      tip.classList.remove('visible');
+      return;
+    }
+    const label = tag.querySelector('span');
+    if (!label || label.scrollWidth <= label.clientWidth) {
+      tip.classList.remove('visible');
+      return;
+    }
+    const box = tag.getBoundingClientRect();
+    tip.classList.add('visible');
+    tip.style.top = `${Math.round(box.top + box.height / 2)}px`;
+    const width = tip.getBoundingClientRect().width;
+    tip.style.left = `${Math.round(Math.max(8, Math.min(box.right + 10, window.innerWidth - width - 12)))}px`;
+  };
+  document.addEventListener('pointerover', (event) => reveal(event, true));
+  document.addEventListener('focusin', (event) => reveal(event, true));
+  document.addEventListener('pointerout', (event) => reveal(event, false));
+  document.addEventListener('focusout', (event) => reveal(event, false));
+  document.addEventListener(
+    'scroll',
+    () => document.querySelectorAll('.branch-full.visible').forEach((tip) => tip.classList.remove('visible')),
+    true,
+  );
+})();
+
+(() => {
+  const dialog = document.getElementById('feedback-dialog');
+  if (!dialog) return;
+  const form = dialog.querySelector('[data-feedback-form]');
+  const message = dialog.querySelector('textarea[name=message]');
+  const email = dialog.querySelector('input[name=email]');
+  const send = dialog.querySelector('[data-feedback-send]');
+  const status = dialog.querySelector('[data-feedback-message]');
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const syncSend = () => {
+    send.disabled = !message.value.trim();
+  };
+  const emailField = email.closest('.feedback-email');
+  const syncEmail = () => emailField?.classList.toggle('custom-domain', email.value.includes('@'));
+  message.addEventListener('input', syncSend);
+  email.addEventListener('input', syncEmail);
+  const clearStatus = () => {
+    status.textContent = '';
+    status.classList.remove('feedback-note-error');
+  };
+  let opener = null;
+  document.addEventListener('click', (event) => {
+    const trigger = event.target.closest?.('[data-feedback-open]') || null;
+    if (!trigger) return;
+    event.preventDefault();
+    opener = trigger.closest('.community');
+    clearStatus();
+    dialog.showModal();
+    message.focus();
+  });
+  dialog.querySelector('[data-feedback-cancel]').addEventListener('click', () => dialog.close());
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (send.disabled) return;
+    clearStatus();
+    send.disabled = true;
+    send.textContent = 'Sending…';
+    try {
+      const type = form.querySelector('input[name=feedback-type]:checked')?.value || 'idea';
+      const response = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ type, message: message.value, email: email.value }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not send feedback. Try again later.');
+      form.reset();
+      dialog.close();
+      if (opener) {
+        opener.classList.add('feedback-sent');
+        const release = () => opener.classList.remove('feedback-sent');
+        opener.addEventListener('pointerenter', release, { once: true });
+        opener.addEventListener('focusout', release, { once: true });
+      }
+      document.dispatchEvent(new CustomEvent('spequi-toast', { detail: { message: 'Thanks — feedback sent.' } }));
+    } catch (error) {
+      status.textContent = error.message || 'Could not send feedback. Try again later.';
+      status.classList.add('feedback-note-error');
+    } finally {
+      send.textContent = 'Send';
+      syncSend();
+      syncEmail();
+    }
+  });
 })();

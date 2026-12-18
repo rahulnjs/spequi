@@ -3,6 +3,9 @@ import { promisify } from 'node:util';
 import { readJSON, writeJSON, runtime, withLock } from './files.mjs';
 
 const run = promisify(execFile);
+// Spawning git costs most of a page render on Windows, and the branch only changes through
+// checkoutChangeBranch below, which clears this entry.
+const branchMemo = new Map();
 export async function validateBranch(root, branch) {
   if (typeof branch !== 'string' || branch.length > 200) throw new Error('Use a Git branch name under 200 characters.');
   branch = branch.trim();
@@ -14,15 +17,20 @@ export async function validateBranch(root, branch) {
   return branch;
 }
 export async function currentBranch(root) {
+  const memo = branchMemo.get(root);
+  if (memo && Date.now() - memo.at < 60000) return memo.value;
   const branch = await run('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: root, timeout: 5000 }).then(
     (result) => result.stdout.trim(),
     () => '',
   );
-  if (branch) return branch;
-  return run('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, timeout: 5000 }).then(
-    (result) => result.stdout.trim(),
-    () => '',
-  );
+  const value =
+    branch ||
+    (await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, timeout: 5000 }).then(
+      (result) => result.stdout.trim(),
+      () => '',
+    ));
+  branchMemo.set(root, { value, at: Date.now() });
+  return value;
 }
 export async function changeBranch(root, change) {
   const branches = await readJSON(runtime(root, 'change-branches.json'));
@@ -70,6 +78,7 @@ export async function checkoutChangeBranch(root, branch, reuseConfirmed = false)
     if (current) return;
     if (exists && !reuseConfirmed) throw new Error('This branch now exists. Confirm reuse in Workflow before retrying.');
     await run('git', exists ? ['switch', branch] : ['switch', '-c', branch], { cwd: root, timeout: 10000 });
+    branchMemo.delete(root);
   } catch (error) {
     throw new Error(
       `Could not switch to branch ${branch}. Resolve local changes or Git state in your CLI and retry. ${String(

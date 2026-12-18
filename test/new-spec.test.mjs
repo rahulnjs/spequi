@@ -1,4 +1,4 @@
-import { readyDocument } from './helpers.mjs';
+import { readyDocument, settle } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -72,7 +72,7 @@ test('real creation screens retain their request and open generated documents af
  await post(`/api/lifecycle/jobs/${owned.id}/reply`,{questionId:question.question.id,answer:'First'});
  await put(root,'openspec/changes/fresh-idea/.openspec.yaml','schema: spec-driven\n');
  await put(root,'openspec/changes/fresh-idea/proposal.md','# Fresh generated proposal\n\nThe requested feature.\n');
- await updateJob(root,owned.id,owned.claimToken,'finish','Proposal generated');
+ await updateJob(root,owned.id,owned.claimToken,'finish','Proposal generated');await settle();
  document=await get(created.url);
  assert.equal(document.querySelector('#workspace').dataset.change,'fresh-idea');assert.equal(document.querySelector('#workspace').dataset.creationComplete,'true');
  assert.match(document.querySelector('.reader').textContent,/Fresh generated proposal/);

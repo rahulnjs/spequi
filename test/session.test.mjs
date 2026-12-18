@@ -176,7 +176,7 @@ test('Files preserves the reader while loading, reports failures and rejects sup
   const xhr = { status: 0 };
   event('htmx:beforeRequest', { elt: files, target: workspace, xhr });
   assert.ok(proposal.classList.contains('active'));
-  timers.shift()();
+  timers.splice(0).forEach((run) => run());
   assert.equal(files.getAttribute('aria-busy'), 'true');
   assert.equal(document.querySelector('.reader [role=status]'), null);
   assert.equal(document.getElementById('review-details').hidden, false);

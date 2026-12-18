@@ -198,6 +198,13 @@
   flex-wrap: wrap;
   margin-top: 12px;
 }
+.plan-publish-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 60ch;
+}
 .plan-publish-actions > .button {
   flex-shrink: 0;
   margin-left: auto;
@@ -403,14 +410,6 @@
   .plan-generate-message.busy svg {
     animation: none;
   }
-}
-.plan-publish-actions > p {
-  flex: 1 1 200px;
-  font-size: 11px;
-  line-height: 1.65;
-  color: var(--muted);
-  margin: 0;
-  max-width: 34ch;
 }
 .plan-publish-actions > p > svg {
   flex: none;

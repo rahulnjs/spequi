@@ -411,6 +411,14 @@
           new URLSearchParams({ change: current.dataset.change || '', creation: query.searchParams.get('creation') || '' }),
       );
       notifyTransitions(result.notifications);
+      const planning = result.notifications.find(
+        (job) =>
+          ['queued', 'running', 'awaiting-input'].includes(job.status) &&
+          ['start-plan', 'plan-next', 'revise-plan', 'commit-message'].includes(job.action),
+      );
+      current.dataset.draftBusy = planning ? (planning.action === 'commit-message' ? 'commit' : 'plan') : '';
+      current.dataset.draftBusyStatus = planning?.status || '';
+      current.dataset.draftBusyChange = planning?.change || '';
       if (agent.observedAt && result.agent.observedAt && result.agent.observedAt < agent.observedAt) {
         activityAgain = true;
         return;
