@@ -208,7 +208,9 @@
   document.addEventListener(
     'beforetoggle',
     (event) => {
-      if (event.target.id === 'workspace-settings' && event.newState === 'open') updateNotificationControls();
+      if (event.target.id !== 'workspace-settings') return;
+      if (event.newState === 'open') updateNotificationControls();
+      else for (const detail of event.target.querySelectorAll(':scope>details[open]')) detail.open = false;
     },
     true,
   );

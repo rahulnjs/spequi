@@ -557,37 +557,81 @@
     );
   }
   const rulesHost = () => document.querySelector('[data-permission-rules]');
+  const ruleSpan = (className, text) => {
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = text;
+    return span;
+  };
+  const toolIcon = (kind) => {
+    const paths = {
+      path: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+      command: '<path d="M5 5h14v14H5z"/><path d="M9 9h6M9 13h4"/>',
+      skill: '<path d="M12 3v18M3 12h18"/>',
+      url: '<path d="M12 3a9 9 0 1 0 9 9H12z"/>',
+    };
+    const icon = document.createElement('span');
+    icon.className = 'permission-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${paths[kind] || '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>'}</svg>`;
+    return icon;
+  };
   function renderRules(rules) {
     const host = rulesHost();
     if (!host) return;
     host.replaceChildren();
-    if (!Array.isArray(rules) || !rules.length) {
+    const list = Array.isArray(rules) ? rules : [];
+    const count = document.querySelector('[data-permission-count]');
+    if (count) {
+      count.textContent = `${list.length} rule${list.length === 1 ? '' : 's'}`;
+      count.hidden = !list.length;
+    }
+    if (!list.length) {
       const empty = document.createElement('p');
       empty.textContent = 'No saved always-allow rules. Choosing Always allow on a permission request saves one here.';
       host.append(empty);
       return;
     }
-    const list = document.createElement('ul');
-    list.className = 'permission-rule-list';
-    for (const rule of rules) {
-      const item = document.createElement('li');
-      const label = document.createElement('span');
-      label.className = 'permission-rule-label';
-      label.textContent = rule.label || rule.tool;
-      if (rule.target) label.title = `${rule.tool} · ${rule.target}`;
-      const meta = document.createElement('span');
-      meta.className = 'permission-rule-meta';
-      meta.textContent = rule.uses ? `used ${rule.uses}×` : 'not used yet';
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'text-button permission-rule-remove';
-      remove.dataset.ruleRemove = rule.id;
-      remove.textContent = 'Remove';
-      remove.setAttribute('aria-label', `Remove the always-allow rule for ${label.textContent}`);
-      item.append(label, meta, remove);
-      list.append(item);
+    const groups = new Map();
+    for (const rule of list) {
+      const key = rule.tool || 'Other';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(rule);
     }
-    host.append(list);
+    const total = (groupRules) => groupRules.reduce((sum, rule) => sum + rule.uses, 0);
+    for (const [tool, groupRules] of [...groups].sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0]))) {
+      groupRules.sort((a, b) => b.uses - a.uses || String(a.scope || '').localeCompare(String(b.scope || '')));
+      const group = document.createElement('details');
+      group.className = 'permission-group';
+      const summary = document.createElement('summary');
+      const first = groupRules[0].scope || groupRules[0].target || groupRules[0].label;
+      const detail = groupRules.length > 1 ? `${first} +${groupRules.length - 1}` : first;
+      summary.append(
+        toolIcon(groupRules[0].kind || ''),
+        ruleSpan('permission-tool', tool),
+        ruleSpan('permission-detail', detail),
+        ruleSpan('permission-total', String(groupRules.length)),
+      );
+      const body = document.createElement('div');
+      body.className = 'permission-body';
+      for (const rule of groupRules) {
+        const row = document.createElement('div');
+        row.className = rule.uses ? 'permission-rule' : 'permission-rule unused';
+        const scope = ruleSpan('permission-scope', rule.scope || rule.target || rule.label);
+        if (rule.target) scope.title = `${rule.tool} · ${rule.target}`;
+        const uses = ruleSpan(rule.uses ? 'permission-uses' : 'permission-uses unused', rule.uses ? `used ${rule.uses}×` : 'unused');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'permission-remove';
+        remove.dataset.ruleRemove = rule.id;
+        remove.textContent = '✕';
+        remove.setAttribute('aria-label', `Remove the always-allow rule for ${rule.label || rule.scope || rule.tool}`);
+        row.append(scope, uses, remove);
+        body.append(row);
+      }
+      group.append(summary, body);
+      host.append(group);
+    }
   }
   async function loadRules() {
     const host = rulesHost();

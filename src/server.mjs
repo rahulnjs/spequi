@@ -41,7 +41,7 @@ import { viewerVersion } from './project.mjs';
 import { conversation } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
 import { sendFeedback } from './feedback-send.mjs';
-import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branches.mjs';
+import { validateBranch, confirmChangeBranch, saveChangeBranch, branchPalette, switchBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
@@ -187,6 +187,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             '/assets/session.css',
             '/assets/diff.css',
             '/assets/app.js',
+            '/assets/branch.js',
             '/assets/review.css',
             '/assets/review.js',
             '/assets/workflow.js',
@@ -252,6 +253,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         if (url.pathname === '/api/approval-rules') return send(response, 200, JSON.stringify({ rules: await permissions.rules() }), 'application/json');
         if (url.pathname === '/api/update-status') return send(response, 200, JSON.stringify(await versionCheck), 'application/json');
         if (url.pathname === '/api/privacy') return send(response, 200, JSON.stringify(await analyticsConsent(root)), 'application/json');
+        if (url.pathname === '/api/branches') return send(response, 200, JSON.stringify(await branchPalette(root)), 'application/json');
         if (url.pathname === '/api/activity') {
           const [jobs, drafts] = await Promise.all([jobReader.read(), listDrafts(root)]);
           const change = url.searchParams.get('change');
@@ -436,6 +438,15 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       }
       if (url.pathname === '/api/feedback')
         return send(response, 201, JSON.stringify(await sendFeedback(root, payload)), 'application/json');
+      if (url.pathname === '/api/switch-branch') {
+        const jobs = await jobReader.read();
+        const busy = jobs.find((job) => !job.hiddenAt && pendingStatuses.includes(job.status));
+        if (busy) throw new Error('Finish or cancel the active request before switching branches.');
+        const result = await switchBranch(root, payload.branch);
+        state.invalidate();
+        broadcast('agent');
+        return send(response, 200, JSON.stringify(result), 'application/json');
+      }
       if (url.pathname === '/api/drafts')
         return send(response, 200, JSON.stringify({ draft: await saveDraft(root, payload) }), 'application/json');
       if (url.pathname === '/api/change-branch') {
