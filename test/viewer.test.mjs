@@ -340,9 +340,8 @@ test('completed task state retains saved diffs and empty previews while exposing
   assert.match(unchanged.querySelector('.completed-change-state').textContent, /This preview contains no file changes/);
   await enqueue(root, { action: 'preview', change: 'add-feature' });
   const pending = await get();
-  // A queued request replaces the stale diff with the first-run generation state.
-  assert.match(pending.querySelector('main').textContent, /File diff queued/);
-  assert.equal(pending.querySelector('.file-diff'), null);
+  assert.match(pending.querySelector('.gen').textContent, /Queued/);
+  assert.equal(pending.getElementById('generate-file-diff'), null);
 });
 
 test('implementation diffs exclude planning and instruction files while applying checkbox updates with conflict checks', async t => {

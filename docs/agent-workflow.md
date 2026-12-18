@@ -379,6 +379,8 @@ node .spequi/cli.mjs agent log JOB_ID \
   --message "Implemented the form; checking validation and keyboard behavior."
 ```
 
+While a preview request runs, the generation screen reports the agent's latest line and, once the isolated copy holds a change, shows a live diff of the file being edited. The screen refreshes every five seconds until the request finishes, so it keeps moving even when the agent is quiet; ask for a line when the copy is ready, before each file, and after the `tasks.md` update.
+
 On success:
 
 ```bash
