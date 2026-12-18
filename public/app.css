@@ -5189,7 +5189,8 @@ dialog.payload-dialog[open] {
   display: flex;
   flex-direction: column;
 }
-dialog.payload-dialog .icon-button {
+dialog.payload-dialog .icon-button,
+.rules-dialog-head .icon-button {
   width: 28px;
   min-height: 28px;
   padding: 5px;
@@ -5198,7 +5199,8 @@ dialog.payload-dialog .icon-button {
   background: transparent;
   color: var(--muted);
 }
-dialog.payload-dialog .icon-button:hover {
+dialog.payload-dialog .icon-button:hover,
+.rules-dialog-head .icon-button:hover {
   background: var(--rail);
   color: var(--text);
 }
