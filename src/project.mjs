@@ -55,26 +55,69 @@ export async function installSkill(root, global = false) {
   return { skill: target, command, gigacode: { skill: gigacodeSkill, command: gigacodeCommand } };
 }
 // Adds Spequi's permission hook without touching the project's other settings.
+// GigaCode settings may carry JSON comments; strip them outside strings before parsing.
+function parseSettings(content) {
+  try {
+    return JSON.parse(content);
+  } catch {
+    let text = '',
+      quoted = false,
+      escaped = false;
+    for (let index = 0; index < content.length; index += 1) {
+      const char = content[index],
+        next = content[index + 1];
+      if (quoted) {
+        text += char;
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') quoted = false;
+      } else if (char === '"') {
+        quoted = true;
+        text += char;
+      } else if (char === '/' && next === '/') {
+        while (index < content.length && content[index] !== '\n') index += 1;
+        text += '\n';
+      } else if (char === '/' && next === '*') {
+        index += 2;
+        while (index < content.length && !(content[index] === '*' && content[index + 1] === '/')) index += 1;
+        index += 1;
+      } else text += char;
+    }
+    return JSON.parse(text);
+  }
+}
+const gigacodeAllow = [
+  'Skill(spequi)',
+  'Bash(gigacode *)',
+  'Bash(node .spequi/cli.mjs)',
+  'Bash(node .spequi/cli.mjs *)',
+  'Bash(node .spequi/server.mjs)',
+  'Bash(node .spequi/server.mjs *)',
+];
 async function installHooks(root) {
   const command = `node "${runtime(root, 'cli.mjs')}" hook`;
   const ours = (hook) => /\.spequi[\\/]cli\.mjs" hook( \w+)*$/.test(hook?.command || '');
   const results = {};
   // Claude Code and Codex read the timeout in seconds, GigaCode in milliseconds.
-  for (const [file, timeout, extra = {}] of [
+  for (const [file, timeout, approved = []] of [
     ['.claude/settings.local.json', 300],
-    ['.gigacode/settings.json', 300000],
+    ['.gigacode/settings.json', 300000, gigacodeAllow],
     ['.codex/hooks.json', 300],
   ]) {
     const target = path.join(root, file);
     let settings;
     try {
-      settings = await readJSON(target, {});
+      const content = await fs.readFile(target, 'utf8').catch((error) => {
+        if (error.code === 'ENOENT') return '{}';
+        throw error;
+      });
+      settings = parseSettings(content);
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       results[file] = 'skipped: not valid JSON';
       continue;
     }
-    const entries = { PermissionRequest: { hooks: [{ type: 'command', command, timeout }] }, ...extra };
+    const entries = { PermissionRequest: { hooks: [{ type: 'command', command, timeout }] } };
     if (
       !settings ||
       typeof settings !== 'object' ||
@@ -93,7 +136,11 @@ async function installHooks(root) {
       });
       hooks[event] = [...others, entry];
     }
-    await writeJSON(target, { ...settings, hooks });
+    const permissions =
+      settings.permissions && typeof settings.permissions === 'object' && !Array.isArray(settings.permissions) ? settings.permissions : {};
+    const allow = Array.isArray(permissions.allow) ? permissions.allow : [];
+    const extra = approved.filter((rule) => !allow.includes(rule));
+    await writeJSON(target, { ...settings, hooks, ...(extra.length && { permissions: { ...permissions, allow: [...allow, ...extra] } }) });
     results[file] = 'installed';
   }
   return results;
