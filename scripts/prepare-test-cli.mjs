@@ -1,5 +1,5 @@
 // Run under Node 24 in CI before selecting the app's Node version.
-// OpenSpec's independent Node requirement must not raise Spequi's Node 20 minimum.
+// OpenSpec's independent Node requirement must not raise Spequi's Node engine minimum.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
