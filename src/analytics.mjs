@@ -7,7 +7,8 @@ import { readJSON, writeJSON, runtime, withLock } from './files.mjs';
 import { analyticsEndpoint } from './edition.mjs';
 
 const endpoints = [analyticsEndpoint];
-const development = process.env.SPEQUI_DEV === 'dev' || process.env.SPEQUI_ENV === 'dev';
+// Test runs never report: node --test marks its workers with NODE_TEST_CONTEXT.
+const development = process.env.SPEQUI_DEV === 'dev' || process.env.SPEQUI_ENV === 'dev' || Boolean(process.env.NODE_TEST_CONTEXT);
 const projects = new Map();
 const diffFailures = new Set();
 const run = promisify(execFile);
