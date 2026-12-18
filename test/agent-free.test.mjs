@@ -217,7 +217,7 @@ test('Files analysis submits once, retains errors through refresh and validates 
   const gate = new Promise(resolve => { finish = resolve; });
   vm.runInNewContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), {
     document, window, location: { protocol: 'http:', host: new URL(viewer.origin).host, assign: url => navigation.push(url), reload() {} },
-    localStorage: { getItem() {}, setItem() {} }, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout,
+    localStorage: { getItem() {}, setItem() {} }, setInterval: () => 0, clearInterval() {}, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout,
     fetch: async (url, options) => { if (url === '/api/update-status') return { ok: false }; requests.push({ url, payload: JSON.parse(options.body), headers: options.headers }); await gate; return { ok: false, headers: { get: () => 'application/json' }, json: async () => ({ error: 'Patch conflicts. Keep the draft and retry.' }) }; }
   });
   const submit = node => node.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));

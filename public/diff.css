@@ -150,9 +150,13 @@
 }
 .review-diff-table .spec-context-row > td {
   padding: 0;
-  background: var(--panel);
-  border-block: 1px solid var(--line);
+  background: #eff3ff;
+  border-block: 1px solid #d6e0f7;
   white-space: normal;
+}
+[data-theme='dark'] .review-diff-table .spec-context-row > td {
+  background: #232c3d;
+  border-block-color: #33415c;
 }
 .unified-diff-table > tbody > .spec-context-row:first-child > td {
   border-block-start: 0;

@@ -770,6 +770,11 @@
   window.spequiRefreshAgent = updateAgent;
   function connect() {
     const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`);
+    let heard = Date.now();
+    // A socket left open across a server restart can stay half-open and silently stop delivering updates.
+    const watchdog = setInterval(() => {
+      if (Date.now() - heard > 45000) socket.close();
+    }, 15000);
     socket.addEventListener('open', () => {
       retry = 1000;
       if (hasConnected) {
@@ -779,6 +784,7 @@
       hasConnected = true;
     });
     socket.addEventListener('message', (event) => {
+      heard = Date.now();
       try {
         const message = JSON.parse(event.data);
         if (message.type === 'changed' && (!message.change || message.change === document.getElementById('workspace')?.dataset.change))
@@ -789,6 +795,7 @@
       } catch {}
     });
     socket.addEventListener('close', () => {
+      clearInterval(watchdog);
       setTimeout(connect, retry);
       retry = Math.min(retry * 2, 15000);
     });

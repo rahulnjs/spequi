@@ -36,7 +36,7 @@ Open the same project in **your existing coding agent** and invoke the Spequi sk
 
 Reload your agent if newly generated commands or skills do not appear.
 
-The skill starts the local server with `--open`, which opens your browser on a startup page, and consumes queued requests. The page checks off the server, project, specs and agent steps, then opens the workspace. If the agent takes a while, choose **Continue without agent**. The URL is also shared, normally **http://127.0.0.1:4310**. Running `node .spequi/server.mjs --open` again reopens a server that is already running. Keep the agent session running while using the workspace.
+The skill starts the local server, which opens your browser as soon as it listens, and consumes queued requests. A boot checklist covers the workspace, specs, MCP connections and agent attachment, then fades into the workspace. If the agent takes a while, choose **Browse without an agent**. The URL is also shared, normally **http://127.0.0.1:4310**. Pass `--no-open` to skip the browser; running `node .spequi/server.mjs` again reopens a server that is already running. Keep the agent session running while using the workspace.
 
 Without an attached agent, planning and implementation
 requests wait in the queue and everything else keeps working. Closing the agent pauses consumption and leaves requests saved.

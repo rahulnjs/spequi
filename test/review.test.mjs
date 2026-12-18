@@ -180,7 +180,7 @@ test('automatic impact summaries include export changes, related tests, and depe
     next.querySelector('#impact-direct').setAttribute('open', '');
     document.getElementById('workspace').replaceWith(next);
   } };
-  vm.runInNewContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), { document, window, fetch: async () => ({ ok: false }), location: { pathname: '/', search: '', protocol: 'http:', host: new URL(viewer.origin).host }, localStorage: { getItem: () => null, setItem() {} }, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout });
+  vm.runInNewContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), { document, window, fetch: async () => ({ ok: false }), location: { pathname: '/', search: '', protocol: 'http:', host: new URL(viewer.origin).host }, localStorage: { getItem: () => null, setItem() {} }, setInterval: () => 0, clearInterval() {}, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout });
   document.dispatchEvent(new window.Event('workspace-updated'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(document.getElementById('impact-direct').hasAttribute('open'), false);
@@ -267,7 +267,7 @@ test('line selection, Shift ranges, panel access, per-file drafts, and saved fee
   window.HTMLElement.prototype.scrollIntoView = function () {};
   // Linkedom lacks the browser's select.value setter.
   Object.defineProperty(window.HTMLSelectElement.prototype, 'value', { configurable: true, get() { return this.querySelector('option[selected]')?.value || this.querySelector('option')?.value; }, set(value) { for (const option of this.querySelectorAll('option')) option.toggleAttribute('selected', option.value === value); } });
-  const context = vm.createContext({ document, window, fetch: async () => ({ ok: false }), location: { search: '', protocol: 'http:', host: new URL(viewer.origin).host }, URLSearchParams, localStorage: { getItem: () => null, setItem() {} }, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout, requestAnimationFrame: callback => callback() });
+  const context = vm.createContext({ document, window, fetch: async () => ({ ok: false }), location: { search: '', protocol: 'http:', host: new URL(viewer.origin).host }, URLSearchParams, localStorage: { getItem: () => null, setItem() {} }, setInterval: () => 0, clearInterval() {}, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout, requestAnimationFrame: callback => callback() });
   vm.runInContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), context);
   vm.runInContext(await fs.readFile(new URL('../public/review.js', import.meta.url), 'utf8'), context);
   document.getElementById('toggle-review-details').click();
@@ -388,7 +388,7 @@ test('Save comment posts once without HTMX, updates in place, and preserves the 
     if (url !== '/api/update-status') requests.push({ url, method: options.method || 'GET' });
     return fetch(new URL(url, viewer.origin), { ...options, headers: { ...options.headers, Origin: viewer.origin } });
   };
-  const context = vm.createContext({ document, window, location: Object.freeze({ pathname: '/', search: '', protocol: 'http:', host: new URL(viewer.origin).host }), URLSearchParams, CustomEvent: window.CustomEvent, DOMParser: window.DOMParser, fetch: network, localStorage: { getItem: () => null, setItem() {} }, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout, requestAnimationFrame: callback => callback() });
+  const context = vm.createContext({ document, window, location: Object.freeze({ pathname: '/', search: '', protocol: 'http:', host: new URL(viewer.origin).host }), URLSearchParams, CustomEvent: window.CustomEvent, DOMParser: window.DOMParser, fetch: network, localStorage: { getItem: () => null, setItem() {} }, setInterval: () => 0, clearInterval() {}, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout, requestAnimationFrame: callback => callback() });
   vm.runInContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), context);
   vm.runInContext(await fs.readFile(new URL('../public/review.js', import.meta.url), 'utf8'), context);
   const waitFor = async predicate => {

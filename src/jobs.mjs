@@ -194,7 +194,7 @@ async function createJob(
   const attachmentScope = action === 'start-plan' && draftId ? `draft-${safeID(draftId)}` : artifactReviewID(change);
   const images = await commentImages(root, attachmentScope, attachments);
   if (images.length && !['start-plan', 'revise-plan', 'explore'].includes(action))
-    throw new Error('Attachments are supported for revisions and questions.');
+    throw new Error('Attachments are supported for creations, revisions and questions.');
   if (action === 'propose' && !message.trim()) throw new Error('Describe the change to propose');
   if (['create-change', 'start-plan', 'revise-plan'].includes(action) && !message.trim() && !images.length)
     throw new Error('Describe the requested change or revision');
@@ -227,6 +227,7 @@ async function createJob(
   };
   if (images.length) job.attachments = images;
   if (images.length && action === 'start-plan') job.attachmentScope = attachmentScope;
+  if (action === 'start-plan' && draftId) job.draftId = draftId;
   if (action === 'commit-message') {
     job.planSnapshot = planSnapshot;
     job.commitFiles = commitFiles;
@@ -384,25 +385,32 @@ export async function agentStatus(root, { jobs } = {}) {
   );
   const queue = await queueStatus(root, jobs, state);
   const stalled = queue.active && !queue.active.ownerConnected;
+  const quietSince = Number.isFinite(state?.at) && state.at > 0 ? state.at : null;
+  const quietFor = quietSince ? observedAt - quietSince : Infinity;
+  const paused = Boolean(state && stalled && queue.active.status === 'running' && !queue.active.origin && quietFor >= 120000);
   if (stalled)
     queue.message = queue.active.origin
       ? 'The local preview worker stopped. End the interrupted request to continue.'
-      : 'An earlier agent owns the active request. Stop that agent, then end the stalled request before continuing.';
+      : paused
+        ? 'The agent has not reported progress. It may be waiting for a permission prompt in its terminal.'
+        : 'An earlier agent owns the active request. Stop that agent, then end the stalled request before continuing.';
   const ready = connected && state?.pollingUntil > Date.now() && queue.status !== 'blocked' && !stalled;
-  const status = !connected
-    ? state
-      ? 'unresponsive'
-      : 'unattached'
-    : queue.status === 'blocked' || stalled
-      ? 'blocked'
-      : pending?.status === 'awaiting-input'
-        ? 'waiting'
-        : pending
-          ? 'working'
-          : ready
-            ? 'live'
-            : 'connected';
-  const result = { ...state, connected, ready, status, queue, observedAt };
+  const status = paused
+    ? 'paused'
+    : !connected
+      ? state
+        ? 'unresponsive'
+        : 'unattached'
+      : queue.status === 'blocked' || stalled
+        ? 'blocked'
+        : pending?.status === 'awaiting-input'
+          ? 'waiting'
+          : pending
+            ? 'working'
+            : ready
+              ? 'live'
+              : 'connected';
+  const result = { ...state, connected, ready, status, paused, quietSince, queue, observedAt };
   return { ...result, mcps: await sessionEvidence(root, result) };
 }
 export async function claimNext(root, agent = 'Spequi Agent', sessionId) {

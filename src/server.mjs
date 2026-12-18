@@ -41,7 +41,6 @@ import { conversation } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
 import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
-import { createStartup, startupPage } from './startup.mjs';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 function tokenMatches(actual, expected) {
@@ -58,11 +57,12 @@ async function body(request, limit = 100000) {
   const text = Buffer.concat(chunks).toString('utf8');
   return request.headers['content-type']?.includes('application/json') ? JSON.parse(text) : Object.fromEntries(new URLSearchParams(text));
 }
-export async function startServer({ root = process.cwd(), port, quiet = false, readinessCheck, loader = false } = {}) {
+export async function startServer({ root = process.cwd(), port, quiet = false, readinessCheck } = {}) {
   root = await fs.realpath(root);
   if (!(await exists(runtime(root, 'config.json')))) throw new Error('Run spequi init in this project first');
   const config = await readJSON(runtime(root, 'config.json'));
   await initializeAnalytics(root);
+  const bootedAt = Date.now();
   const selectedPort = port ?? config.port ?? 4310;
   if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535)
     throw new Error('Port must be an integer from 0 to 65535');
@@ -79,7 +79,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   let broadcast = () => {},
     closed = false;
   const state = createWorkspaceState(root, { check: readinessCheck, changed: (change) => broadcast('readiness', { change }) });
-  let origin, wss, startup;
+  let origin, wss;
   const permissions = createPermissions(root, { changed: () => broadcast('permission'), watching: () => Boolean(wss?.clients.size) });
   // The waiting permission request travels with the agent status, so every page shows the same card.
   const statusOf = async (options) => ({ ...(await agentStatus(root, options)), approval: permissions.current() });
@@ -192,7 +192,6 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             '/assets/session.js',
             '/assets/requests.js',
             '/assets/permissions.js',
-            '/assets/startup.js',
           ].includes(url.pathname)
         ) {
           const file = path.join(publicDir, path.basename(url.pathname));
@@ -219,19 +218,20 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           return send(response, 200, await readArtifact(root, url.searchParams.get('file') || ''), 'text/plain; charset=utf-8');
         if (url.pathname === '/api/state') {
           const [data, jobs] = await Promise.all([state.data(), jobReader.read()]);
+          const agent = await agentStatus(root, { jobs });
           return send(
             response,
             200,
             JSON.stringify({
               data,
               jobs: jobs.map(({ claimToken, instructions, ...job }) => job),
-              agent: await statusOf({ jobs }),
+              agent: { ...(await statusOf({ jobs })), bootedAt },
             }),
             'application/json',
           );
         }
         if (url.pathname === '/api/agent-status')
-          return send(response, 200, JSON.stringify(await statusOf({ jobs: await jobReader.read() })), 'application/json');
+          return send(response, 200, JSON.stringify({ ...(await statusOf({ jobs: await jobReader.read() })), bootedAt }), 'application/json');
         if (url.pathname === '/api/requests') {
           const jobs = await jobReader.read(),
             agent = await statusOf({ jobs });
@@ -243,10 +243,6 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             JSON.stringify({ ...result, items: result.items.map(expose), recent: result.recent?.map(expose) }),
             'application/json',
           );
-        }
-        if (url.pathname === '/api/startup') {
-          if (!startup) return send(response, 404, 'Page not found');
-          return send(response, 200, JSON.stringify(await startup.status()), 'application/json');
         }
         if (url.pathname === '/api/permissions')
           return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
@@ -304,11 +300,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           );
         }
         const imageMatch = url.pathname.match(
-          /^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)\/([a-f0-9-]{36}\.[a-z0-9]{1,12})$/,
+          /^\/api\/(?:reviews\/([a-zA-Z0-9_-]+)|drafts\/([a-zA-Z0-9_-]+))\/(?:images|attachments)\/([a-f0-9-]{36}\.[a-z0-9]{1,12})$/,
         );
         if (imageMatch) {
-          if (!imageMatch[1].startsWith('draft-')) await reviewScope(root, imageMatch[1]);
-          const image = await readReviewImage(root, imageMatch[1], imageMatch[2]);
+          // Older request records may name a draft scope here; the file lookup below still has to succeed.
+          if (!imageMatch[2]) await reviewScope(root, imageMatch[1]).catch(() => {});
+          const image = await readReviewImage(root, imageMatch[2] ? `draft-${imageMatch[2]}` : imageMatch[1], imageMatch[3]);
           return send(
             response,
             200,
@@ -332,25 +329,42 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           'Content-Security-Policy':
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         };
-        if (startup && !request.headers['hx-request'] && !(await startup.finished()))
-          return send(response, 200, startupPage({ version: viewerVersion, csrf }), 'text/html; charset=utf-8', security);
         const [data, jobs, drafts] = await Promise.all([state.data(), jobReader.read(), listDrafts(root)]);
         const agent = await statusOf({ jobs });
+        const attached = Boolean(agent.connected && Number(agent.at) >= bootedAt);
+        const draftChanges = new Set(drafts.filter((draft) => draft.creationId).map((draft) => draft.change));
+        const changeCount = data.changes.filter((change) => !change.archived && !draftChanges.has(change.id)).length;
+        const boot = attached
+          ? null
+          : {
+              startedAt: bootedAt,
+              url: origin.replace(/^https?:\/\//, ''),
+              specs: `${changeCount} change${changeCount === 1 ? '' : 's'} · ${drafts.length} draft${drafts.length === 1 ? '' : 's'}`,
+            };
+        // Warm readiness cache for the current change so plan=publish and created=1 navigation
+        // get a cached value on the first request instead of racing with the async queue.
+        const paramsObj = Object.fromEntries(url.searchParams);
+        let warmCache;
+        // Only these views need readiness to choose what to show; other pages must not wait for the check.
+        if (paramsObj.change && (paramsObj.plan === 'publish' || paramsObj.created === '1'))
+          try {
+            warmCache = new Map([[paramsObj.change, await state._readinessCheck?.(root, paramsObj.change)]]);
+          } catch {
+            warmCache = new Map();
+          }
         const content = await workspace({
           root,
           data,
-          params: Object.fromEntries(url.searchParams),
+          params: paramsObj,
           jobs,
           drafts,
           agent,
-          getReadiness: (_root, change) => state.readiness(change),
+          getReadiness: (_root, change) => warmCache?.get(change) ?? state.readiness(change),
         });
         return send(
           response,
           200,
-          request.headers['hx-request']
-            ? content
-            : shell(content, data, csrf, Object.fromEntries(url.searchParams), await analyticsConsent(root)),
+          request.headers['hx-request'] ? content : shell(content, data, csrf, paramsObj, await analyticsConsent(root), boot),
           'text/html; charset=utf-8',
           security,
         );
@@ -365,13 +379,21 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           ? send(response, 403, JSON.stringify({ error }), 'application/json')
           : send(response, 403, `<p class="error-message">${error}</p>`);
       }
-      const imageUpload = url.pathname.match(/^\/api\/reviews\/([a-zA-Z0-9_-]+)\/(?:images|attachments)$/);
+      const imageUpload = url.pathname.match(/^\/api\/(?:reviews\/([a-zA-Z0-9_-]+)|drafts\/([a-zA-Z0-9_-]+))\/(?:images|attachments)$/);
       const payload = await body(
         request,
         imageUpload ? 7 * 1024 * 1024 : url.pathname.startsWith('/api/source-preview/') ? 2 * 1024 * 1024 : 100000,
       );
-      if (imageUpload) {
-        if (!imageUpload[1].startsWith('draft-')) await reviewScope(root, imageUpload[1]);
+      if (imageUpload?.[2]) {
+        return send(
+          response,
+          201,
+          JSON.stringify({ image: await saveReviewImage(root, `draft-${imageUpload[2]}`, payload) }),
+          'application/json',
+        );
+      }
+      if (imageUpload?.[1]) {
+        await reviewScope(root, imageUpload[1]);
         return send(response, 201, JSON.stringify({ image: await saveReviewImage(root, imageUpload[1], payload) }), 'application/json');
       }
       if (url.pathname === '/api/plan-git/message')
@@ -418,10 +440,6 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           }),
           'application/json',
         );
-      }
-      if (url.pathname === '/api/startup/skip' && startup) {
-        startup.skip();
-        return send(response, 200, '{}', 'application/json');
       }
       if (url.pathname === '/api/permissions/auto') return send(response, 200, JSON.stringify(permissions.autoAllow()), 'application/json');
       const permissionMatch = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})$/);
@@ -617,10 +635,6 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
     throw error;
   }
   origin = `http://127.0.0.1:${server.address().port}`;
-  if (loader) {
-    startup = createStartup(root, { origin, load: () => state.data() });
-    startup.read();
-  }
   try {
     await writeJSON(runtime(root, 'server.json'), {
       protocol: 1,

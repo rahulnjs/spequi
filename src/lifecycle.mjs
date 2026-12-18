@@ -211,8 +211,12 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
         throw new Error('OpenSpec must resolve to this project before starting a change.');
       const pending = (await listJobs(root)).find((job) => job.change === change && pendingStatuses.includes(job.status));
       if (pending) throw new Error('A workflow for this change is already pending.');
-      const create = () => enqueue(root, { action, change, message, branch, confirmBranch, planMode, requestKey, attachments, draftId });
-      const job = draftId && action === 'start-plan' ? await submitDraft(root, draftId, create) : await create();
+      const create = (ids) =>
+        enqueue(root, { action, change, message, branch, confirmBranch, planMode, requestKey, attachments: ids, draftId });
+      const job =
+        action === 'start-plan' && draftId
+          ? await submitDraft(root, draftId, (ids) => create(ids ?? attachments), attachments)
+          : await create(attachments);
       return { job, url: action === 'start-plan' ? `/?view=studio&new=1&creation=${job.id}` : '/?view=studio&new=1' };
     }
     const state = await lifecycleState(root, change, { getReadiness });
@@ -221,8 +225,7 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
     if (!option?.enabled) throw new Error(option?.reason || 'This lifecycle action is unavailable');
     if (action === 'finish-planning') {
       await finishDrafts(root, change);
-      const doc = state.selected.files.find((file) => file.endsWith('/proposal.md')) || state.selected.files[0];
-      return { finishedPlanning: true, url: `/?${new URLSearchParams({ change, view: 'rendered', ...(doc ? { doc } : {}) })}` };
+      return { finishedPlanning: true, url: `/?${new URLSearchParams({ change, view: 'studio', stage: 'shape', plan: 'publish' })}` };
     }
     if (action === 'validate') {
       const before = await fingerprint(root, state.selected);
@@ -242,7 +245,8 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
     }
     const goal =
       message ||
-      (attachments?.length && 'Review the attached references within the requested action.') ||
+      (attachments?.length &&
+        `Review the attached references within the requested ${action === 'create-change' || action === 'start-plan' ? 'creation' : 'action'}.`) ||
       state.jobs.find((job) => ['create-change', 'start-plan'].includes(job.action))?.message ||
       'Continue the selected workflow for this exact change.';
     const job = await enqueue(root, {

@@ -25,7 +25,7 @@ function session(storage = new Map(), { startInStudio = false } = {}) {
     emit(name, data) { this.listeners.get(name)?.({ data }); }
     close() { this.emit('close'); }
   }
-  const context = { document, window, location: { protocol: 'http:', host: '127.0.0.1:4310', pathname: '/', search: '' }, localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) }, WebSocket: Socket, fetch: async () => ({ ok: true, json: async () => currentAgent }), setTimeout: callback => { timers.push(callback); return callback; }, clearTimeout: callback => { const index = timers.indexOf(callback); if (index >= 0) timers.splice(index, 1); } };
+  const context = { document, window, location: { protocol: 'http:', host: '127.0.0.1:4310', pathname: '/', search: '' }, localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) }, setInterval: () => 0, clearInterval() {}, WebSocket: Socket, fetch: async () => ({ ok: true, json: async () => currentAgent }), setTimeout: callback => { timers.push(callback); return callback; }, clearTimeout: callback => { const index = timers.indexOf(callback); if (index >= 0) timers.splice(index, 1); } };
   vm.runInNewContext(script, context);
   return { document, window, sockets, timers, setAgent: value => { currentAgent = value; }, blur: () => { active = null; } };
 }

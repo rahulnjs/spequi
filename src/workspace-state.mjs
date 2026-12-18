@@ -71,5 +71,6 @@ export function createWorkspaceState(root, { check = localReadiness, changed = (
       queue.clear();
       abort.abort();
     },
+    _readinessCheck: check,
   };
 }

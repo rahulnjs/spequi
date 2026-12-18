@@ -142,7 +142,7 @@ npx spequi@latest init
 </tr>
 </tbody></table>
 <p>Reload your agent if newly generated commands or skills do not appear.</p>
-<p>The skill starts the local server with <code>--open</code>, which opens your browser on a startup page, and consumes queued requests. The page checks off the server, project, specs and agent steps, then opens the workspace. If the agent takes a while, choose <strong>Continue without agent</strong>. The URL is also shared, normally <strong><a href="http://127.0.0.1:4310">http://127.0.0.1:4310</a></strong>. Running <code>node .spequi/server.mjs --open</code> again reopens a server that is already running. Keep the agent session running while using the workspace.</p>
+<p>The skill starts the local server, which opens your browser as soon as it listens, and consumes queued requests. A boot checklist covers the workspace, specs, MCP connections and agent attachment, then fades into the workspace. If the agent takes a while, choose <strong>Browse without an agent</strong>. The URL is also shared, normally <strong><a href="http://127.0.0.1:4310">http://127.0.0.1:4310</a></strong>. Pass <code>--no-open</code> to skip the browser; running <code>node .spequi/server.mjs</code> again reopens a server that is already running. Keep the agent session running while using the workspace.</p>
 <p>Without an attached agent, planning and implementation
 requests wait in the queue and everything else keeps working. Closing the agent pauses consumption and leaves requests saved.</p>
 <p>Each job runs the matching installed OpenSpec workflow in the same agent session:</p>
@@ -496,7 +496,7 @@ Generate a fresh preview when the plan changes.</p>
 <p><strong>Workflow &gt; Prepare the plan &gt; Push spec files</strong> is an explicit browser Git action, separate from agent planning requests. It commits only the selected change’s planning files, preserves unrelated staged edits and pushes after confirmation. Ordinary planning jobs still do not authorize commits or pushes. Finished planning opens in Review through document links and Requests; revisions remain planning-only there.</p>
 <h2>2. Attachment starts in the coding agent</h2>
 <p>The user invokes the installed skill using the host&#39;s convention, such as <code>$spequi</code> in Codex, <code>/skills spequi</code> in Sber/GitVerse GigaCode CLI, or <code>/spequi</code> in a CLI with that wrapper. The host makes the skill instructions available to the existing agent session.</p>
-<p>The skill starts the server with <code>--open</code>, which opens the browser on a startup page until the agent is listening. It also tells the agent to reuse the project&#39;s initialized launcher and existing server. This avoids requiring a global installation or starting a second agent.</p>
+<p>The skill starts the server, which opens the browser with a boot checklist until the agent is listening. It also tells the agent to reuse the project&#39;s initialized launcher and existing server. This avoids requiring a global installation or starting a second agent.</p>
 <h3>GigaCode registration</h3>
 <p>The installer registers GigaCode alongside the existing agents. Project initialization and <code>skill install</code> create:</p>
 <pre><code class="language-text">.gigacode/

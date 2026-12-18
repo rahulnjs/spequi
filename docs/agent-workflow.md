@@ -64,7 +64,7 @@ Comments and the revision/question composer accept reference files. Immutable fe
 
 The user invokes the installed skill using the host's convention, such as `$spequi` in Codex, `/skills spequi` in Sber/GitVerse GigaCode CLI, or `/spequi` in a CLI with that wrapper. The host makes the skill instructions available to the existing agent session.
 
-The skill starts the server with `--open`, which opens the browser on a startup page until the agent is listening. It also tells the agent to reuse the project's initialized launcher and existing server. This avoids requiring a global installation or starting a second agent.
+The skill starts the server, which opens the browser with a boot checklist until the agent is listening. It also tells the agent to reuse the project's initialized launcher and existing server. This avoids requiring a global installation or starting a second agent.
 
 ### GigaCode registration
 

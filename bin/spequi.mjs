@@ -43,7 +43,7 @@ async function agentCall(operation, payload, fallback) {
 async function start() {
   const open = !argv.includes('--no-open');
   try {
-    const viewer = await startServer({ root, port: option('port') === undefined ? undefined : Number(option('port')), loader: open });
+    const viewer = await startServer({ root, port: option('port') === undefined ? undefined : Number(option('port')) });
     if (open) openBrowser(viewer.origin);
   } catch (error) {
     const running = open && (await readJSON(runtime(root, 'server.json')));

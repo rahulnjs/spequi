@@ -142,7 +142,7 @@ test('diff controls preserve review panel access, filter files, navigate change 
   vm.runInNewContext(source, {
     document, window, location: { protocol: 'http:', host: new URL(viewer.origin).host },
     localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
-    fetch: async () => ({ ok: false }), WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout
+    fetch: async () => ({ ok: false }), setInterval: () => 0, clearInterval() {}, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout
   });
   const toggle = document.getElementById('toggle-review-details');
   const panel = document.getElementById('review-details');
@@ -195,7 +195,7 @@ test('context and layout changes restore the code scroller instead of scrolling 
   vm.runInNewContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), {
     document, window, location: { protocol: 'http:', host: new URL(viewer.origin).host },
     localStorage: { getItem: () => null, setItem() {} },
-    fetch: async () => ({ ok: false }), WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout
+    fetch: async () => ({ ok: false }), setInterval: () => 0, clearInterval() {}, WebSocket: class { addEventListener() {} }, setTimeout, clearTimeout
   });
   const reader = document.querySelector('.reader');
   const code = document.querySelector('.diff-code-scroll');
