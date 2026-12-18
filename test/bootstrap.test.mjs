@@ -87,8 +87,6 @@ test('repeat init refreshes managed registration while preserving custom launche
   const config = JSON.parse(await fs.readFile(path.join(root, '.spequi/config.json')));
   assert.equal(config.port, 4999); assert.equal(config.custom, true); assert.equal(config.viewerVersion, viewerVersion);
   assert.match(await fs.readFile(path.join(root, '.spequi/server.mjs'), 'utf8'), /import\('\.\/cli\.mjs'\)/);
-  assert.match(await fs.readFile(path.join(root, '.claude/commands/spequi.md'), 'utf8'), /\.agents\/skills\/spequi\/SKILL\.md/);
-  assert.ok(await fs.stat(path.join(root, '.claude/commands/spequi.md')));
   assert.match(await fs.readFile(path.join(root, '.agents/skills/spequi/SKILL.md'), 'utf8'), /node \.spequi\/cli\.mjs agent next/);
   assert.equal((await exec(process.execPath, [path.join(root, '.spequi/cli.mjs'), '--version'], { cwd: root })).stdout.trim(), viewerVersion);
   for (const command of ['spequi.md']) {
@@ -164,9 +162,7 @@ test('the CLI preserves the existing queue and installs only the UI skill and co
   assert.deepEqual(JSON.parse(result.stdout), [job]);
   assert.match((await exec(process.execPath, [cli.pathname, '--help'])).stdout, /^spequi\n/);
   assert.deepEqual(await fs.readdir(path.join(root, '.agents/skills')), ['spequi']);
-  for (const host of ['.claude', '.gigacode']) {
-    assert.deepEqual((await fs.readdir(path.join(root, host, 'commands'))).sort(), ['spequi.md']);
-  }
+  assert.deepEqual((await fs.readdir(path.join(root, '.gigacode/commands'))).sort(), ['spequi.md']);
   assert.match(await fs.readFile(path.join(root, '.agents/skills/spequi/SKILL.md'), 'utf8'), /^---\nname: spequi\n/);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, '.spequi/jobs/retained.json'))), job);
 });

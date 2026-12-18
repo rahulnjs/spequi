@@ -81,8 +81,16 @@ try {
     for (let i = 0; i < 80; i++) { if (await evaluate(`location.href === ${JSON.stringify(server.origin + url)} && document.readyState === 'complete' && Boolean(document.getElementById('workspace'))`)) break; await delay(100); }
     await evaluate('document.fonts.ready.then(() => true)');
     await delay(500);
-    await evaluate(`if (document.documentElement.dataset.theme !== ${JSON.stringify(theme)}) document.getElementById('theme-toggle').click()`);
+    await evaluate("document.querySelector('[data-boot-skip]')?.click()");
+    await delay(600);
+    await evaluate(
+      `if (document.documentElement.dataset.theme !== ${JSON.stringify(theme)}) document.getElementById('theme-toggle').click()`,
+    );
     if (prepare) await evaluate(prepare);
+    for (let i = 0; i < 40; i++) {
+      if (!(await evaluate("document.body.textContent.includes('Checking Git')"))) break;
+      await delay(200);
+    }
     await delay(200);
     const shot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await fs.writeFile(path.join(directory, name + '.png'), Buffer.from(shot.data, 'base64'));

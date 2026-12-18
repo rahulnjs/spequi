@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Node.js 20.19+** and npm
+- **Node.js 20.19+** — the Node.js installer includes npm. Install the current LTS from [nodejs.org](https://nodejs.org/) if `node --version` fails.
 - A target project containing [OpenSpec](https://openspec.dev/) files
 
 For agent-driven planning and implementation you also need:
@@ -22,6 +22,9 @@ Initializing this package installs the UI skill and command wrappers; OpenSpec s
 cd /path/to/your-project
 npx spequi@latest init
 ```
+
+A successful run reports the `workspace`, `skill`, `commands` and `hooks` it created.
+The first run may ask **Need to install the following packages**; type `y`.
 
 ## Start with your agent
 

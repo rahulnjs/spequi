@@ -29,7 +29,7 @@ Existing changes open in document review from the left panel. Only unfinished dr
 - Commands in revision requests are proposed document content. Asking to use a different command changes the planned command; it does not execute it or implement code.
 - Changes appear as highlighted sections with a document summary. Highlights begin with revisions to existing text.
 - Artifacts with several documents use a dropdown showing each file's relative path and a description from its content.
-- **Planning actions** offers the next artifact or the full plan.
+- The footer action creates the next schema-ready artifact; **Publish Spec** finishes planning.
 - Documents are read-only in the viewer.
 
 ### Review files
@@ -53,11 +53,11 @@ Compact command labels, such as `/opsx-sync`, sit beside the step headings. Hove
 
 ### Save the plan to Git
 
-After all planning artifacts are generated, Build opens **Tasks**. Choose **Review** to open **Push spec files**, with the file list, commit message and **Finish planning**; **Back to tasks** returns. The same form is available under **Workflow > Prepare the plan**.
+After all planning artifacts are generated, Build opens **Push spec files** in the main canvas, with the editable commit message, agent generation and file review together. The conversation stays on the right. You can save the generated files there before choosing **Finish planning**. The same form stays available under **Workflow > Prepare the plan**. Review the branch and changed planning-file list, then write a commit message or choose **Generate with agent**. The same attached agent reads only the reviewed planning changes and returns a message you can edit; it does not commit, push or modify files. **Push** opens a workspace-styled confirmation with the branch, message and file list; the card keeps its details while pushing and updates the page behind the dialog.
 
 Write a commit message, or use the **Generate with agent** icon beside it. The attached agent reads only the reviewed planning changes and returns a message you can edit; it does not commit, push or modify files. **Commit & push** opens an in-app confirmation with the branch, message and file list. A changed plan invalidates a generated suggestion.
 
-Only Markdown planning documents and `.openspec.yaml` under this change enter the commit. Unrelated staged edits remain staged. Normal Git hooks still run. Pushing publishes the branch’s earlier commits too, to the same branch name; it never force-pushes. The destination follows the branch’s push configuration, the repository’s push default, or its existing default connection, and is shown beside the button. If Git has no clear destination, configure it in the CLI first.
+Only Markdown planning documents and `.openspec.yaml` under this change enter the commit. Unrelated staged edits remain staged. Normal Git hooks still run. Pushing publishes the branch’s earlier commits too, to the same branch name at the automatically selected push destination; it never force-pushes. If the commit succeeds but push fails, it stays locally and can be pushed after fixing authentication or remote access in the CLI. When nothing needs committing, **Push** sends the branch’s earlier commits and creates no new commit. Resolve active agent requests first; a changed branch, plan, staging state or remote requires refreshing the review.
 
 If the commit succeeds but push fails, it stays locally and can be pushed after fixing authentication or remote access in the CLI. When nothing needs committing, the button reads **Push**. If Git ignores any selected spec files, they are marked and pushing and message generation are disabled; Spequi does not override ignore rules. Resolve active agent requests first; a changed branch, plan, staging state or remote requires refreshing the review.
 

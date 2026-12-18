@@ -1,9 +1,14 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { execFile } from 'node:child_process';
+import { createInterface } from 'node:readline/promises';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { runtime, writeJSON, readJSON } from './files.mjs';
 import { initializeAnalytics } from './analytics.mjs';
+
+const run = promisify(execFile);
 
 const skillFile = fileURLToPath(new URL('../skills/spequi/SKILL.md', import.meta.url));
 const metadata = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -53,6 +58,62 @@ export async function installSkill(root, global = false) {
   const gigacodeContent = `---\ndescription: Initialize and operate Spequi in the current agent session\n---\n\nRead and follow ${global ? '~/' : ''}.gigacode/skills/spequi/SKILL.md. User arguments: {{args}}\n`;
   await fs.writeFile(gigacodeCommand, gigacodeContent);
   return { skill: target, command, gigacode: { skill: gigacodeSkill, command: gigacodeCommand } };
+}
+export async function ensureGitIdentity(root, { input = process.stdin, output = process.stdout, interactive = Boolean(input.isTTY) } = {}) {
+  const read = (key) =>
+    run('git', ['config', '--get', key], { cwd: root, timeout: 5000 }).then(
+      (result) => result.stdout.trim(),
+      () => '',
+    );
+  const name = await read('user.name');
+  const email = await read('user.email');
+  if (name && email) return { name, email, source: 'existing' };
+  if (!interactive) {
+    output.write('Git identity: missing. Set git config user.name to push spec commits later.\n');
+    return { name, email, source: 'missing' };
+  }
+  const isRepo = await fs.access(path.join(root, '.git')).then(
+    () => true,
+    () => false,
+  );
+  if (!isRepo) {
+    output.write('Not a Git repository — Push spec files stays unavailable.\n');
+    return { name, email, source: 'no-repo' };
+  }
+  // Git refuses to commit without both, so they are asked for once here instead of failing at the push step.
+  output.write(`Git has no ${name ? 'email' : 'user name'} for this project yet, so Spequi cannot create the spec commit later.\n\n`);
+  const terminal = createInterface({ input, output });
+  try {
+    let nextName = name,
+      nextEmail = email;
+    if (!nextName) {
+      nextName = (await terminal.question('  Your Git name (Enter to skip): ')).trim();
+      if (!nextName) {
+        output.write('Skipped. Set it later with: git config user.name "Your Name"\n');
+        return { name, email, source: 'missing' };
+      }
+    }
+    if (!nextEmail) {
+      const slug = nextName
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[^a-z0-9]+/g, '.')
+        .replace(/^\.+|\.+$/g, '');
+      const suggested = `${slug}@sberbank.ru`;
+      nextEmail = (await terminal.question(`  Your email (Enter for ${suggested}): `)).trim() || suggested;
+    }
+    try {
+      await run('git', ['config', '--global', 'user.name', nextName], { timeout: 5000 });
+      await run('git', ['config', '--global', 'user.email', nextEmail], { timeout: 5000 });
+    } catch {
+      output.write('Could not write the Git config. Set it with: git config --global user.name "Your Name"\n');
+      return { name: nextName, email: nextEmail, source: 'missing' };
+    }
+    output.write('Set your Git name and email globally, for every project on this machine.\n');
+    return { name: nextName, email: nextEmail, source: 'global' };
+  } finally {
+    terminal.close();
+  }
 }
 // Adds Spequi's permission hook without touching the project's other settings.
 // GigaCode settings may carry JSON comments; strip them outside strings before parsing.

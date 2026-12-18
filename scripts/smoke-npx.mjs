@@ -26,6 +26,7 @@ try {
   assert.equal(config.viewerVersion, packed.version);
   for (const file of ['cli.mjs', 'server.mjs']) await fs.access(path.join(root, '.spequi', file));
   await fs.access(path.join(root, '.claude/commands/spequi.md'));
+  await fs.access(path.join(root, '.gigacode/commands/spequi.md'));
   assert.equal((await run(path.join(root, '.spequi/cli.mjs'), ['--version'])).trim(), packed.version);
   assert.equal(await fs.access(path.join(root, 'node_modules')).then(() => true, () => false), false);
 

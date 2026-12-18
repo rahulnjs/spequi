@@ -6,7 +6,7 @@ import { readJSON, runtime } from '../src/files.mjs';
 import { checkForUpdate, stageUpdate } from '../src/updates.mjs';
 import { reportSession } from '../src/agent-session.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { initProject, installSkill, viewerVersion } from '../src/project.mjs';
+import { initProject, installSkill, viewerVersion, ensureGitIdentity } from '../src/project.mjs';
 import { startServer } from '../src/server.mjs';
 import { claimNext, updateJob, listJobs, heartbeat, stopPolling, queueStatus } from '../src/jobs.mjs';
 import { askJob, jobInput } from '../src/job-dialogue.mjs';
@@ -20,6 +20,21 @@ function option(name, fallback) {
 }
 function print(value) {
   process.stdout.write(JSON.stringify(value, null, 2) + '\n');
+}
+function initReport(root, result, git) {
+  const rel = (value) => (value ? path.relative(root, value).split(path.sep).join('/') : '');
+  const hooks = Object.entries(result.hooks || {});
+  const installed = hooks.filter(([, status]) => status === 'installed').map(([file]) => file);
+  const rows = [
+    ['workspace', '.spequi/', 'queue, previews, backups'],
+    ['skill', rel(result.skill), ''],
+    ['commands', [result.command, result.gigacode?.command].filter(Boolean).map(rel).join(', '), ''],
+    ['hooks', installed.join(', ') || 'none', installed.length ? 'permission bridge installed' : 'not installed'],
+    ...hooks.filter(([, status]) => status !== 'installed').map(([file, status]) => ['', file, status]),
+  ];
+  const width = Math.max(...rows.map(([label]) => label.length)) + 2;
+  const valueWidth = Math.max(...rows.map(([, value]) => value.length)) + 2;
+  return `Spequi ${viewerVersion} · ${root}\n\n${rows.map(([label, value, note]) => `  ${label.padEnd(width)}${note ? value.padEnd(valueWidth) : value}${note}\n`).join('')}\n${git.source === 'global' ? `Git identity: ${git.name} <${git.email}>\n\n` : ''}Next: open this project in your coding agent and run /spequi\n`;
 }
 const root = path.resolve(option('root', process.cwd()));
 const agentName = () => option('name', 'Spequi Agent');
@@ -80,7 +95,10 @@ async function permissionHook() {
 try {
   const [command, subcommand, id] = argv;
   if (command === 'init') {
-    print(await initProject(root));
+    const result = await initProject(root);
+    const git = await ensureGitIdentity(root);
+    if (argv.includes('--json')) print({ ...result, git });
+    else process.stdout.write(initReport(root, result, git));
     if (argv.includes('--start')) await start();
   } else if (command === 'update') {
     if (argv.includes('--check')) print(await checkForUpdate(root));
