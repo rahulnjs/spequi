@@ -2,9 +2,9 @@ import { escape as e } from './specs.mjs';
 
 export function renderSavedComment(
   comment,
-  { icon, id, label, className = 'document-comment', stale = false, snippet = false, sourceLink = '' },
+  { icon, id, label, className = 'document-comment', stale = false, snippet = false, sent = false, sourceLink = '' },
 ) {
-  return `<article class="${className} saved-comment" tabindex="-1" id="${id}"><details class="saved-comment-thread" id="thread-${id}" data-comment-disclosure data-comment-id="${e(comment.id)}"><summary>${icon('chevron')}<span class="saved-comment-label">${icon('comment')}${e(label)}</span>${stale ? '<span class="comment-stale">Earlier version</span>' : ''}<time class="comment-created-at" data-document-comment-time datetime="${e(comment.createdAt)}">Saved</time></summary><p class="review-comment-body">${e(comment.body)}</p>${(
+  return `<article class="${className} saved-comment${sent ? ' is-sent' : ''}" tabindex="-1" id="${id}"><details class="saved-comment-thread" id="thread-${id}" data-comment-disclosure data-comment-id="${e(comment.id)}"><summary>${icon('chevron')}<span class="saved-comment-label">${icon('comment')}${e(label)}</span>${sent ? `<span class="comment-sent">${icon('check')}Sent</span>` : ''}${stale ? '<span class="comment-stale">Earlier version</span>' : ''}<time class="comment-created-at" data-document-comment-time datetime="${e(comment.createdAt)}">Saved</time></summary><p class="review-comment-body">${e(comment.body)}</p>${(
     comment.images || []
   )
     .map((image) => {

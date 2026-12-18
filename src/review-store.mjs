@@ -46,6 +46,18 @@ export async function reviewComments(root, preview) {
   return [...comments, ...(await listComments(root, artifactReviewID(scope.job.change)))];
 }
 
+// Document comments travel with every update of the change; diff comments only with updates
+// launched from their own preview. A failed or cancelled update consumes nothing.
+export function commentIsSent(jobs = [], change, preview = '') {
+  const completed = jobs.filter((job) => job.action === 'update-specs' && job.change === change && job.status === 'completed');
+  const lastAt = (scope) =>
+    completed
+      .filter((job) => !scope || job.reviewPreview === scope)
+      .reduce((at, job) => Math.max(at, Date.parse(job.createdAt || job.updatedAt) || 0), 0);
+  const changeAt = lastAt('');
+  return (comment) => Date.parse(comment.createdAt) <= (comment.kind === 'artifact' ? changeAt : lastAt(preview));
+}
+
 async function addArtifactComment(root, preview, { file, body, side = 'file', start = '', end = '', sourceHash, attachments }, scope) {
   const change = (await inventory(root)).changes.find((change) => change.id === scope.job.change);
   if (!isCommentableArtifact(change, file)) throw new Error('Select a planning document in this active change');

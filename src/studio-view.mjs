@@ -4,7 +4,7 @@ import { lifecycleState } from './lifecycle.mjs';
 import { planVersions, planChanges } from './studio-plans.mjs';
 import { renderPlanMarkdown } from './studio-documents.mjs';
 import { renderReviewMarkdown, renderDocumentDiscussion } from './document-view.mjs';
-import { documentHash, artifactReviewID, listComments, isCommentableArtifact } from './review-store.mjs';
+import { documentHash, artifactReviewID, listComments, isCommentableArtifact, commentIsSent } from './review-store.mjs';
 import { renderCreation } from './creation-view.mjs';
 import { renderWorkflow } from './workflow-view.mjs';
 import { conversation, jobQuestions, question } from './conversation-view.mjs';
@@ -40,6 +40,7 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
     return renderCreation({ jobs, params, agent, changes, draft }, { ...helpers, renderQuestions: jobQuestions });
   const state = await lifecycleState(root, selected.id, { jobs, selected, getReadiness });
   const planningNotes = await listComments(root, artifactReviewID(selected.id));
+  const isSent = commentIsSent(state.jobs, selected.id, artifactReviewID(selected.id));
   const stage = stages.some(([id]) => id === params.stage) ? params.stage : 'shape';
   const base = {
     change: selected.id,
@@ -135,7 +136,7 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
     const document =
       file in current
         ? artifact
-          ? `<div data-document-content data-source-hash="${artifact.sourceHash}"><article class="prose studio-document document-prose">${renderReviewMarkdown(current[file], { sourceHash: artifact.sourceHash, comments: notes, icon, previous: versions.previous ? previous[file] || '' : undefined })}</article></div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes, compact: true }, { icon })}`
+          ? `<div data-document-content data-source-hash="${artifact.sourceHash}"><article class="prose studio-document document-prose">${renderReviewMarkdown(current[file], { sourceHash: artifact.sourceHash, comments: notes, icon, sent: isSent, previous: versions.previous ? previous[file] || '' : undefined })}</article></div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes, sent: isSent, compact: true }, { icon })}`
           : `<article class="prose studio-document">${renderPlanMarkdown(current[file], versions.previous ? previous[file] || '' : undefined)}</article>`
         : '<p class="studio-empty">This document was removed from the current revision.</p>';
     canvas = documents.length
@@ -194,12 +195,6 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
   );
   const reviewScope = artifactReviewID(selected.id);
   const updateBlocked = Boolean(pendingUpdate) || selected.archived;
-  // A completed update consumed every comment that existed when it was queued.
-  const lastUpdate = state.jobs
-    .filter((job) => job.action === 'update-specs' && job.change === selected.id && job.status === 'completed')
-    .sort((a, b) => Date.parse(b.createdAt || b.updatedAt) - Date.parse(a.createdAt || a.updatedAt))[0];
-  const sentAt = lastUpdate ? Date.parse(lastUpdate.createdAt || lastUpdate.updatedAt) : 0;
-  const isSent = (note) => Date.parse(note.createdAt) <= sentAt;
   const unsent = planningNotes.filter((note) => !isSent(note)).length;
   const updateForm = unsent
     ? `<form id="studio-update-spec" class="studio-update" method="post" action="/api/reviews/${e(reviewScope)}/update-specs" data-spec-update data-preview="${e(reviewScope)}" data-change="${e(selected.id)}" data-count="${unsent}" data-pending-status="${e(pendingUpdate?.status || '')}" data-blocked="${updateBlocked}"><button type="submit" class="button primary" title="Send every review comment to your agent in one revision" ${updateBlocked ? 'disabled' : ''}>${icon('spark')}<span data-update-label>Update spec · ${unsent}</span></button></form>`

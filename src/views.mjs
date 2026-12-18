@@ -4,7 +4,7 @@ import { exists, readJSON, runtime } from './files.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { renderReviewMarkdown, renderReviewSource, renderDocumentDiscussion } from './document-view.mjs';
-import { documentHash, isCommentableArtifact, artifactReviewID, listComments } from './review-store.mjs';
+import { documentHash, isCommentableArtifact, artifactReviewID, listComments, commentIsSent } from './review-store.mjs';
 import { escape as e, markdown, readArtifact, requirementDiffs, changeState, jobMatchesChange } from './specs.mjs';
 import { renderReviewContext } from './review-view.mjs';
 import { getPreviewContext, renderPreview, changedFilesNavigation } from './preview-view.mjs';
@@ -218,8 +218,9 @@ export async function workspace({ root, data, params, jobs, agent, drafts = [], 
     const notes = artifact
       ? (await listComments(root, artifactReviewID(selected.id))).filter((comment) => comment.kind === 'artifact' && comment.file === doc)
       : [];
+    const sent = artifact ? commentIsSent(jobs, selected.id, artifactReviewID(selected.id)) : null;
     const documentBody = artifact
-      ? `<div data-document-content data-source-hash="${artifact.sourceHash}">${view === 'source' ? renderReviewSource(source, { sourceHash: artifact.sourceHash, comments: notes, icon }) : `<article class="prose document-prose">${renderReviewMarkdown(source, { sourceHash: artifact.sourceHash, comments: notes, icon })}</article>`}</div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes }, { icon })}`
+      ? `<div data-document-content data-source-hash="${artifact.sourceHash}">${view === 'source' ? renderReviewSource(source, { sourceHash: artifact.sourceHash, comments: notes, icon, sent }) : `<article class="prose document-prose">${renderReviewMarkdown(source, { sourceHash: artifact.sourceHash, comments: notes, icon, sent })}</article>`}</div>${renderDocumentDiscussion({ artifact, change: selected, comments: notes, sent }, { icon })}`
       : view === 'source'
         ? `<pre class="source-view"><code>${e(source)}</code></pre>`
         : `<article class="prose">${markdown(source)}</article>`;

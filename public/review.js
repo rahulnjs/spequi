@@ -538,7 +538,7 @@
     const busy = updating.has(node.dataset.change);
     if (busy) node.setAttribute('aria-busy', 'true');
     else node.removeAttribute('aria-busy');
-    const count = node.dataset.count ? ` · ${node.dataset.count}` : '';
+    const count = Number(node.dataset.count) > 0 ? ` · ${node.dataset.count}` : '';
     for (const button of document.querySelectorAll(`button[form="${node.id}"]`)) button.disabled = busy || node.dataset.blocked === 'true';
     node.querySelector('[type="submit"]').disabled = busy || node.dataset.blocked === 'true';
     node.querySelector('[data-update-label]').textContent = busy

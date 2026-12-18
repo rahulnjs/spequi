@@ -502,7 +502,7 @@ test('Update spec submits once without HTMX, retains drafts and exposes retryabl
   const retry = await claimNext(root, 'Stability agent'); assert.notEqual(retry.feedbackId, claimed.feedbackId);
   await updateJob(root, retry.id, retry.claimToken, 'finish', 'Planning revised and validated'); await refresh();
   assert.match(document.querySelector('.comment-update-status.completed').textContent, /Planning revised and validated/);
-  assert.equal(form().querySelector('button').disabled, false);
+  assert.equal(form(), null, 'Update spec returns only for comments newer than the last completed update');
 });
 
 test('Proposal and Design comments retain document versions and update OpenSpec before any implementation preview', async t => {
@@ -788,7 +788,7 @@ test('delete removes diff and panel copies without HTMX, prevents duplicates, an
   await waitFor(()=>/Network|reach/i.test(document.querySelector(`#inline-diff-comment-${second.id} [data-delete-feedback]`).textContent)&&!document.querySelector(`#inline-diff-comment-${second.id} button`).disabled);
   assert.equal((await listComments(root,job.id)).length,1);
   failure='';submit(document.querySelector(`#comment-${second.id} [data-delete-comment]`));
-  await waitFor(()=>document.querySelectorAll('.review-comment').length===0&&document.querySelectorAll('.diff-comment').length===0&&document.querySelector('[data-spec-update] button').disabled);
+  await waitFor(()=>document.querySelectorAll('.review-comment').length===0&&document.querySelectorAll('.diff-comment').length===0&&!document.querySelector('[data-spec-update]'));
   assert.deepEqual(await listComments(root,job.id),[]);assert.equal(document.getElementById('review-comment-body').value,'Keep my in-progress review.');
  });
 });
