@@ -352,9 +352,9 @@ i {
   margin-top: 29px;
 }
 .nav-completed > summary {
+  align-items: center;
   cursor: pointer;
   list-style: none;
-  min-height: 32px;
   margin-top: 12px;
 }
 .nav-completed > summary::-webkit-details-marker {
@@ -363,7 +363,7 @@ i {
 .nav-completed > summary > span:first-child {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .nav-completed > summary svg {
   width: 12px;

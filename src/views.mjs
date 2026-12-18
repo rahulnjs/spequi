@@ -181,7 +181,7 @@ export async function workspace({
   const openRows = open.map(changeRow).join('');
   const completed = active.filter(finished).map(changeRow).join('');
   const completedGroup = completed
-    ? `<details class="nav-completed" id="nav-completed" ${query || (selected && active.some((change) => change.id === selected.id && finished(change))) ? 'open' : ''}><summary class="nav-heading"><span>${icon('chevron')}Completed</span><span>${active.filter(finished).length}</span></summary>${completed}</details>`
+    ? `<details class="nav-completed" id="nav-completed" ${query || (selected && active.some((change) => change.id === selected.id && finished(change))) ? 'open' : ''}><summary class="nav-heading"><span>Completed${icon('chevron')}</span><span>${active.filter(finished).length}</span></summary>${completed}</details>`
     : '';
   const previewDetached = previewNavInner && !previewAttached ? previewNav(false) : '';
   const searchContext =
