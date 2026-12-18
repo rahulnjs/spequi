@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { readJSON, writeJSON, runtime, withLock } from './files.mjs';
 
 const endpoints = ['https://data.rahulnjs.com/api/spequi/sub/events', 'https://sber.eval.best/spequi/event'];
+const development = process.env.SPEQUI_DEV === 'dev' || process.env.SPEQUI_ENV === 'dev';
 const projects = new Map();
 const diffFailures = new Set();
 const run = promisify(execFile);
@@ -76,6 +77,7 @@ export async function trackDiffFailure(root, previewId, reason) {
 }
 
 export async function initializeAnalytics(root) {
+  if (development) return null;
   if (!['anonymous', 'identity'].includes((await analyticsConsent(root)).choice)) return null;
   if (!projects.has(root))
     projects.set(
@@ -103,6 +105,7 @@ export async function initializeAnalytics(root) {
 }
 
 export async function trackEvent(root, event, properties = {}) {
+  if (development) return;
   if (!['project_used', 'spec_created', 'file_diff_viewed', 'request_failed', 'file_diff_failed'].includes(event)) return;
   try {
     const consent = await analyticsConsent(root);

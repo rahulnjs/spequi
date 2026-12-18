@@ -13,6 +13,7 @@ if (!npmCLI) throw new Error('Run npm run smoke:npx.');
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'opsx npx smoke '));
 const root = path.join(temporary, 'project with spaces'), cache = path.join(temporary, 'isolated npm cache');
 const run = async (entry, args, env = {}) => (await promisify(execFile)(process.execPath, [entry, ...args], { cwd: root, env: { ...process.env, ...env }, timeout: 120000, maxBuffer: 4 * 1024 * 1024 })).stdout;
+const upstream = (await promisify(execFile)(process.execPath, [npmCLI, 'config', 'get', 'registry'])).stdout.trim().replace(/\/+$/, '');
 const registry = http.createServer();
 try {
   await fs.mkdir(root);
@@ -41,7 +42,7 @@ try {
     } else if (url.pathname === '/package.tgz') {
       fetchedTarball++; response.writeHead(200, { 'Content-Type': 'application/octet-stream' }); response.end(tarball);
     } else {
-      response.writeHead(302, { Location: 'https://registry.npmjs.org' + url.pathname + url.search }); response.end();
+      response.writeHead(302, { Location: upstream + url.pathname + url.search }); response.end();
     }
   });
   await new Promise((resolve, reject) => { registry.once('error', reject); registry.listen(0, '127.0.0.1', resolve); });
