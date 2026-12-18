@@ -58,3 +58,27 @@ Limits and guardrails:
 - The model returns file contents only. Spequi runs no tools, shell commands, installations or tests
 
 Generated and imported previews show their origin and unrun-check status. Review and test before applying.
+
+## Commit message drafts
+
+The spark button in **Push spec files** can draft a commit message with one direct model call instead of an agent turn. It uses `messageModel` when configured and otherwise falls back to `previewModel`, with the same endpoint, key and timeout rules:
+
+```json
+{
+  "version": 1,
+  "port": 4310,
+  "messageModel": {
+    "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+    "model": "your-installed-model",
+    "timeoutMs": 30000
+  }
+}
+```
+
+- After any planning request finishes, Spequi prefetches a draft in the background when `openspec/changes/<change>/proposal.md` was created or its content changed. Prefetching is silent: failures never mark the planning request as failed.
+- Drafts are cached in `.spequi/commit-messages/<change-hash>.json` together with the proposal hash they describe. The cache is reused when that hash still matches, so adding design or tasks does not discard it; editing the proposal outside a planning request does not refresh the cache until the plan is generated again.
+- The commit message field starts empty, so a draft never looks like text you wrote. The first click on the spark fills it from the cache when it matches and otherwise from one inline model call, with a spinner on the button while it waits; a click while the field already has text asks your attached agent for a new draft instead. With no model configured, the first click goes to the agent directly.
+- The call sends the change's `proposal.md` (up to 32 KB), the idea text from the planning request, the branch and change name, a Jira ticket key parsed from the idea text or branch name, and the last 30 commit subjects for style. Nothing else leaves the machine.
+- Returned text is stripped of code fences, quotes and a leading label; a draft outside 1 to 500 characters is rejected, and a draft is only cached when the proposal is unchanged since the call started.
+
+**Privacy:** the same destination as model generation receives the planning context above. Disable `messageModel` and `previewModel` to keep commit messages fully local.

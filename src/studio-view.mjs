@@ -154,7 +154,19 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
         : !state.readiness.planningComplete
           ? action('plan-next', state.readiness.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true)
           : action('finish-planning', 'Finish planning', true);
-    const showPush = state.readiness?.planningComplete && !following && (!params.plan || params.plan === 'publish');
+    const wantsPush = params.plan === 'publish';
+    const showPush = state.readiness?.planningComplete && (wantsPush || (!params.plan && !following));
+    if (wantsPush) {
+      // Keep the publish view across readiness refreshes instead of falling back to a document.
+      selectedPlan = 'publish';
+      toolbar = '';
+      planningReview = '';
+      if (!state.readiness && !state.error) {
+        canvas =
+          '<section class="studio-plan-ready" aria-labelledby="studio-plan-ready-title"><h1 id="studio-plan-ready-title">Push spec files</h1><p>Checking the planning documents before showing the commit form…</p></section>';
+        footer = '';
+      }
+    }
     if (showPush) {
       selectedPlan = 'publish';
       toolbar = '';

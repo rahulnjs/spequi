@@ -29,6 +29,7 @@ import { addComment, deleteComment, exportFeedback, reviewScope } from './review
 import { analyzeChange } from './spec-impact.mjs';
 import { directPreview } from './direct-preview.mjs';
 import { requestLifecycle, previewPlanChanged } from './lifecycle.mjs';
+import { localReadiness } from './openspec-cli.mjs';
 import { requestCommand } from './commands.mjs';
 import { answerJob, askJob, jobInput } from './job-dialogue.mjs';
 import { reportSession } from './agent-session.mjs';
@@ -155,7 +156,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           } while (true);
         } else if (['log', 'finish', 'fail'].includes(operation)) {
           result = await updateJob(root, payload.id, payload.token, operation, payload.message);
-          if (operation !== 'log') state.invalidate(result.change);
+          // A commit message never edits planning files, so keeping readiness avoids a needless recheck.
+          if (operation !== 'log' && result.action !== 'commit-message') state.invalidate(result.change);
         } else if (operation === 'list') result = (await jobReader.read()).map(({ claimToken, instructions, ...job }) => job);
         else throw new Error('Unknown agent operation');
         if (!response.destroyed)
@@ -344,10 +346,9 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             };
         const refresh = request.headers['x-spequi-refresh'] === '1';
         const paramsObj = Object.fromEntries(url.searchParams);
-        // Only publish and post-create navigation need a fresh synchronous check. Everything else
-        // reads the cached value and lets the background check refresh the page when it lands.
+        // A post-create navigation still needs the fresh check; pushing to an already-warm plan does not.
         let warmCache = new Map();
-        const freshReadiness = !refresh && (paramsObj.plan === 'publish' || paramsObj.created === '1');
+        const freshReadiness = !refresh && paramsObj.created === '1';
         if (freshReadiness && paramsObj.change)
           try {
             warmCache = new Map([[paramsObj.change, await state._readinessCheck?.(root, paramsObj.change)]]);
@@ -399,8 +400,16 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         await reviewScope(root, imageUpload[1]);
         return send(response, 201, JSON.stringify({ image: await saveReviewImage(root, imageUpload[1], payload) }), 'application/json');
       }
-      if (url.pathname === '/api/plan-git/message')
-        return send(response, 201, JSON.stringify(await requestCommitMessage(root, payload)), 'application/json');
+      if (url.pathname === '/api/plan-git/message') {
+        const readiness = (() => {
+          try {
+            return state.readiness(payload.change);
+          } catch {
+            return null;
+          }
+        })();
+        return send(response, 201, JSON.stringify(await requestCommitMessage(root, payload, { readiness })), 'application/json');
+      }
       if (url.pathname === '/api/plan-git')
         return send(response, 200, JSON.stringify(await publishPlan(root, payload)), 'application/json');
       if (url.pathname === '/api/privacy') {
@@ -475,12 +484,20 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         return send(response, 200, JSON.stringify(result), 'application/json');
       }
       if (['/api/lifecycle/actions', '/api/lifecycle/command'].includes(url.pathname)) {
-        const { job, ...result } = await (url.pathname.endsWith('/command')
+        // The page already rendered these actions from its readiness; only pay for a CLI recheck when it is cold.
+        const cachedReadiness = async (root, change) => {
+          try {
+            return state.readiness(change) ?? (await localReadiness(root, change));
+          } catch {
+            return localReadiness(root, change);
+          }
+        };
+        const { job, readiness, ...result } = await (url.pathname.endsWith('/command')
           ? requestCommand(root, payload)
-          : requestLifecycle(root, payload));
+          : requestLifecycle(root, payload, { getReadiness: cachedReadiness }));
         if (result.refreshed) state.invalidate(payload.change);
         if (result.finishedPlanning) {
-          state.invalidate(payload.change);
+          if (readiness) state.seed(payload.change, readiness);
           broadcast('changed', { change: payload.change });
         }
         return send(

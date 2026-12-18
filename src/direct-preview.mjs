@@ -94,14 +94,14 @@ async function stage(work, edits) {
   }
 }
 
-export async function modelConfig(root) {
-  const setting = (await readJSON(runtime(root, 'config.json')))?.previewModel;
+export async function modelConfig(root, section = 'previewModel') {
+  const setting = (await readJSON(runtime(root, 'config.json')))?.[section];
   if (!setting) return null;
   let endpoint;
   try {
     endpoint = new URL(setting.endpoint);
   } catch {
-    throw new Error('Configure a valid previewModel endpoint in .spequi/config.json');
+    throw new Error(`Configure a valid ${section} endpoint in .spequi/config.json`);
   }
   if (
     !['http:', 'https:'].includes(endpoint.protocol) ||
@@ -113,7 +113,7 @@ export async function modelConfig(root) {
   )
     throw new Error('Model endpoints require HTTPS or loopback HTTP without embedded credentials');
   if (typeof setting.model !== 'string' || !setting.model.trim() || setting.model.length > 200)
-    throw new Error('Configure a previewModel model name');
+    throw new Error(`Configure a ${section} model name`);
   if (setting.apiKeyEnv && (typeof setting.apiKeyEnv !== 'string' || !/^[a-z_][a-z0-9_]*$/i.test(setting.apiKeyEnv)))
     throw new Error('Configure apiKeyEnv as an environment variable name');
   if (setting.apiKeyEnv && !process.env[setting.apiKeyEnv])
@@ -128,6 +128,57 @@ export async function modelConfig(root) {
     key: setting.apiKeyEnv ? process.env[setting.apiKeyEnv] : '',
     timeoutMs,
   };
+}
+
+export async function messageModelConfig(root) {
+  const config = (await readJSON(runtime(root, 'config.json'))) || {};
+  const section = config.messageModel ? 'messageModel' : config.previewModel ? 'previewModel' : null;
+  return section ? modelConfig(root, section) : null;
+}
+
+export async function modelText(config, { system, user, limit = 64 * 1024 }) {
+  let response;
+  try {
+    response = await fetch(config.endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(config.timeoutMs),
+      headers: { 'Content-Type': 'application/json', ...(config.key ? { Authorization: `Bearer ${config.key}` } : {}) },
+      body: JSON.stringify({
+        model: config.model,
+        stream: false,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+  } catch {
+    throw new Error('Model request failed or timed out. Check the configured endpoint and retry.');
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Model request returned HTTP ${response.status}. Check the configuration and retry.`);
+  }
+  let size = 0,
+    chunks = [];
+  try {
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > limit) throw new Error('oversized');
+      chunks.push(Buffer.from(chunk));
+    }
+  } catch {
+    throw new Error('Model response exceeded its size/time limit or was interrupted');
+  }
+  let text;
+  try {
+    text = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.choices?.[0]?.message?.content;
+  } catch {
+    throw new Error('Model response must be a Chat Completions JSON message');
+  }
+  if (typeof text !== 'string') throw new Error('Model response must be a Chat Completions JSON message');
+  return text;
 }
 
 export async function modelInfo(root) {

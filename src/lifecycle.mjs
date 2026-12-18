@@ -225,7 +225,11 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
     if (!option?.enabled) throw new Error(option?.reason || 'This lifecycle action is unavailable');
     if (action === 'finish-planning') {
       await finishDrafts(root, change);
-      return { finishedPlanning: true, url: `/?${new URLSearchParams({ change, view: 'studio', stage: 'shape', plan: 'publish' })}` };
+      return {
+        finishedPlanning: true,
+        url: `/?${new URLSearchParams({ change, view: 'studio', stage: 'shape', plan: 'publish' })}`,
+        readiness: state.readiness,
+      };
     }
     if (action === 'validate') {
       const before = await fingerprint(root, state.selected);

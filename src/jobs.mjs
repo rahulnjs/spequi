@@ -596,6 +596,12 @@ export async function updateJob(root, id, token, operation, message) {
     job.logs.push({ at: job.updatedAt, message: String(message || operation).slice(0, 12000) });
     job.logs = job.logs.slice(-200);
     await writeJob(root, job);
+    if (operation === 'finish' && job.change && planningActions.has(job.action)) {
+      // Fire-and-forget: a draft is a convenience, so a model failure must never fail the agent request.
+      import('./commit-message.mjs')
+        .then(({ prefetchCommitMessage }) => prefetchCommitMessage(root, job.change, job.message || ''))
+        .catch(() => {});
+    }
     if (operation === 'finish' && job.action === 'start-plan') await trackEvent(root, 'spec_created', { spec_id: job.id });
     return job;
   });

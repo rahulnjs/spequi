@@ -67,10 +67,14 @@ export function createWorkspaceState(root, { check = localReadiness, changed = (
     if (change) entries.delete(change);
     else entries.clear();
   }
+  function seed(change, value) {
+    if (change && value) entries.set(change, { value, pending: false });
+  }
   return {
     data,
     readiness,
     invalidate,
+    seed,
     close() {
       closed = true;
       queue.clear();

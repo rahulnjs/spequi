@@ -151,6 +151,7 @@
   margin: 0;
 }
 .plan-generate-message {
+  position: relative;
   min-height: 26px;
   padding: 3px 5px;
   border: 0;
@@ -397,6 +398,43 @@
 .plan-generate-message svg {
   width: 15px;
   height: 15px;
+}
+.plan-message-heading form[aria-busy='true'] .plan-generate-message:disabled {
+  opacity: 1;
+}
+.plan-message-heading form[aria-busy='true'] .plan-generate-message svg {
+  opacity: 0;
+}
+.plan-message-heading form[aria-busy='true'] .plan-generate-message::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 11px;
+  height: 11px;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: plan-generate-spin 0.75s linear infinite;
+}
+@keyframes plan-generate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-message-heading form[aria-busy='true'] .plan-generate-message::after {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+.plan-generate-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .plan-generate-message.busy svg {
   animation: plan-generate 1.2s linear infinite;

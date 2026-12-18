@@ -1,6 +1,5 @@
 (() => {
   const identities = new Map();
-  const generatedMessages = new Map();
   const drafts = new Map(),
     feedback = new Map(),
     busy = new Set();
@@ -116,14 +115,6 @@
             } else input.value = field.value;
           }
       }
-      if (form.hasAttribute('data-plan-publish') && form.dataset.messageJob && generatedMessages.get(id) !== form.dataset.messageJob) {
-        const input = form.querySelector('[name=message]');
-        if (input) {
-          input.value = form.dataset.generatedMessage;
-          remember(form);
-          generatedMessages.set(id, form.dataset.messageJob);
-        }
-      }
       const message = feedback.get(id);
       if (message) show(form, message.text, message.error);
       if (busy.has(id)) {
@@ -216,6 +207,8 @@
       if (form.hasAttribute('data-plan-publish') && !(await confirmPlanPublish(form))) return;
       if (form.hasAttribute('data-plan-message')) {
         const editor = document.querySelector('#plan-publish-form [name=message]');
+        // Once a draft sits in the field, the spark hands the next one to the attached agent.
+        if (editor?.value.trim()) payload.prefer = 'agent';
         if (editor) {
           remember(editor.form);
           editor.readOnly = true;
@@ -289,8 +282,25 @@
           document.dispatchEvent(new window.CustomEvent('requests-updated'));
           void window.spequiRefreshAgent?.();
         }
+        let skipRefresh = false;
         if (result.job) {
-          if (form.hasAttribute('data-plan-message')) form.dataset.messageQueued = 'true';
+          if (form.hasAttribute('data-plan-message')) {
+            form.dataset.messageQueued = 'true';
+            if (typeof result.message === 'string' && result.message) {
+              const editor = document.querySelector('#plan-publish-form [name=message]');
+              if (editor) {
+                editor.value = result.message;
+                editor.readOnly = false;
+                remember(editor.form);
+              }
+              const trigger = form.querySelector('button[type=submit]');
+              if (trigger) {
+                trigger.title = 'Ask your agent for another draft';
+                trigger.setAttribute('aria-label', 'Ask your agent for another draft');
+              }
+              skipRefresh = true;
+            }
+          }
           if (form.hasAttribute('data-create-spec')) form.dataset.draftSubmitted = result.job.id;
           clearFeedback(form, id);
           const persist = Boolean(
@@ -307,13 +317,33 @@
         // A background workspace refresh replaces #workspace without changing the URL, so match on the page instead.
         if (result.url && page === location.pathname + location.search) {
           const isCurrentChange = result.job?.change && result.job.change === document.getElementById('workspace')?.dataset.change;
-          if (!isCurrentChange || result.finishedPlanning) {
+          if (result.finishedPlanning) {
+            // Swap in place so the page shows the navigation progress instead of a frozen reload.
+            const link = document.createElement('a');
+            link.href = result.url;
+            link.hidden = true;
+            for (const [name, value] of Object.entries({
+              'hx-get': result.url,
+              'hx-target': '#workspace',
+              'hx-swap': 'outerHTML',
+              'hx-push-url': 'true',
+            }))
+              link.setAttribute(name, value);
+            document.body.append(link);
+            if (window.htmx) {
+              window.htmx.process(link);
+              link.click();
+            } else location.assign(result.url);
+            link.remove();
+            return;
+          }
+          if (!isCurrentChange) {
             location.assign(result.url);
             return;
           }
           for (const input of form.querySelectorAll('textarea')) input.value = '';
         }
-        if (workspace === document.getElementById('workspace')) {
+        if (workspace === document.getElementById('workspace') && !skipRefresh) {
           if (['plan-next', 'propose', 'preview'].includes(result.job?.action)) {
             const url = new URL(workspace.dataset.refreshUrl || location.href, location.href);
             url.searchParams.set('follow', result.job.id);
