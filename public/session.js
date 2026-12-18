@@ -1,7 +1,8 @@
 (() => {
   let current = null,
     opener = null,
-    checking = false;
+    checking = false,
+    lastApprovalKey = '';
   const panels = () => document.querySelectorAll('#agent-connections, #mcp-connections');
   function close() {
     for (const panel of panels()) panel.hidden = true;
@@ -16,6 +17,90 @@
     const node = document.getElementById(id);
     if (node) node.textContent = value;
     return node;
+  }
+  const boot = document.getElementById('boot-loader');
+  let bootAgent = null,
+    bootStage = 0,
+    bootDone = false,
+    bootStalled = false,
+    bootTimer = null;
+  const bootBegin = boot ? performance.now() : 0;
+  let bootTickedAt = bootBegin;
+  function bootDetails() {
+    if (!boot || !bootAgent) return;
+    const info = bootAgent.mcps;
+    if (bootStage > 2) {
+      const node = boot.querySelector('[data-boot-detail="mcps"]');
+      if (node)
+        node.textContent =
+          !info || info.supported === false
+            ? 'Not reported'
+            : info.connectedCount === null
+              ? 'Unavailable'
+              : `${info.connectedCount} connected`;
+    }
+    if (bootStage > 3) {
+      const node = boot.querySelector('[data-boot-detail="agent"]');
+      if (node) node.textContent = bootAgent.agent || 'Attached';
+    }
+  }
+  function bootPaint() {
+    if (!boot) return;
+    for (const step of boot.querySelectorAll('[data-boot-step]')) {
+      const index = Number(step.dataset.bootStep) - 1;
+      step.dataset.bootState = index < bootStage ? 'done' : index === bootStage ? 'active' : 'pending';
+    }
+    bootDetails();
+  }
+  function bootReady(agent) {
+    const bootedAt = Number(boot.dataset.bootedAt) || 0,
+      at = Number(agent?.at),
+      reported = Number(agent?.mcps?.reportedAt);
+    const attached = Boolean(agent?.connected) && Number.isFinite(at) && at >= bootedAt;
+    const reportedThisBoot = Number.isFinite(reported) && reported >= bootedAt;
+    return [
+      true,
+      true,
+      reportedThisBoot || attached,
+      attached,
+      attached && ['live', 'working', 'waiting', 'blocked', 'paused'].includes(agent.status),
+    ];
+  }
+  function bootFinish() {
+    if (!boot || bootDone) return;
+    bootDone = true;
+    clearInterval(bootTimer);
+    document.documentElement.dataset.boot = 'dissolved';
+    setTimeout(() => {
+      boot.hidden = true;
+    }, 460);
+  }
+  function bootUpdate(agent) {
+    if (!boot || bootDone) return;
+    bootAgent = agent;
+    bootDetails();
+  }
+  function bootTick() {
+    if (!boot || bootDone) return;
+    const now = performance.now();
+    if (bootStage < 5 && bootReady(bootAgent)[bootStage] && now - bootTickedAt >= 500) {
+      bootStage += 1;
+      bootTickedAt = now;
+      bootPaint();
+    }
+    if (bootStage === 5) return bootFinish();
+    if (!bootStalled && now - bootBegin >= 20000) {
+      bootStalled = true;
+      boot.dataset.bootStalled = 'true';
+      boot.querySelector('[data-boot-stall]')?.removeAttribute('hidden');
+    }
+  }
+  if (boot) {
+    bootPaint();
+    boot.addEventListener('click', (event) => {
+      if (event.target.closest('[data-boot-skip]')) bootFinish();
+    });
+    bootTimer = setInterval(bootTick, 120);
   }
   function lastSeen(at) {
     const age = Math.max(0, Date.now() - at);
@@ -33,10 +118,12 @@
   }
   function render(agent) {
     if (current?.observedAt && agent.observedAt && agent.observedAt < current.observedAt) return;
+    bootUpdate(agent);
     if (current && (current.status !== agent.status || current.connected !== agent.connected || current.agent !== agent.agent)) {
       const result = document.querySelector('[data-session-check-result]');
       if (result) result.textContent = '';
     }
+    const previousStatus = current?.status;
     current = agent;
     const labels = {
       live: 'Agent ready',
@@ -44,6 +131,7 @@
       blocked: 'Queue blocked',
       working: 'Agent working',
       waiting: 'Awaiting your answer',
+      paused: 'Agent paused',
       unresponsive: 'No recent update',
       unattached: 'No agent connected',
       unavailable: 'Status unavailable',
@@ -57,17 +145,27 @@
     const nameLabel = typeof agent.agent === 'string' ? agent.agent.trim() : '';
     const stateLabel = waiting
       ? 'Answer needed'
-      : { live: 'Ready', connected: 'Connected', blocked: 'Queue blocked', working: 'Working', waiting: 'Answer needed' }[agent.status];
+      : {
+          live: 'Ready',
+          connected: 'Connected',
+          blocked: 'Queue blocked',
+          working: 'Working',
+          waiting: 'Answer needed',
+          paused: 'Needs you',
+        }[agent.status];
     for (const node of document.querySelectorAll('[data-session-label]'))
       node.textContent = indicator?.contains(node) && agent.connected && nameLabel && stateLabel ? `${nameLabel} · ${stateLabel}` : label;
     indicator?.classList.toggle('session-online', Boolean(agent.connected));
     if (indicator) indicator.dataset.sessionState = waiting ? 'waiting' : agent.status;
     const heartbeatStopped = agent.status === 'unresponsive';
-    const hint = heartbeatStopped
-      ? 'Longer requests can take a few minutes. The result will appear here when ready. Check your CLI for permissions or other actions waiting for you.'
-      : agent.at
-        ? `${agent.agent || 'Agent'} · Last heartbeat ${new Date(agent.at).toLocaleTimeString()}`
-        : 'Attach the spequi skill in your coding agent';
+    const hint =
+      agent.status === 'paused'
+        ? 'No progress was reported. Check your terminal for a permission prompt or other input.'
+        : heartbeatStopped
+          ? 'Longer requests can take a few minutes. The result will appear here when ready. Check your CLI for permissions or other actions waiting for you.'
+          : agent.at
+            ? `${agent.agent || 'Agent'} · Last heartbeat ${new Date(agent.at).toLocaleTimeString()}`
+            : 'Attach the spequi skill in your coding agent';
     indicator?.setAttribute('title', hint);
     indicator?.setAttribute('aria-description', heartbeatStopped ? hint : 'Open agent status and recovery details.');
     const status = agent.status || 'unavailable';
@@ -80,6 +178,7 @@
         blocked: 'Blocked',
         working: 'Working',
         waiting: 'Answer needed',
+        paused: 'Paused',
         unresponsive: running ? 'In progress' : 'No recent update',
         unattached: 'Not attached',
         unavailable: 'Unknown',
@@ -95,6 +194,7 @@
         blocked: 'A request needs attention',
         working: 'Processing your request',
         waiting: 'Waiting for your answer',
+        paused: 'Waiting in your terminal',
         unresponsive: running ? 'Request in progress; check your CLI if it pauses' : 'No recent agent heartbeat',
         unattached: 'No coding session connected',
         unavailable: 'Connection status unavailable',
@@ -192,25 +292,29 @@
     text('session-current-change', active?.change || 'Project question');
     text(
       'session-current-state',
-      active?.status === 'awaiting-input'
-        ? 'Answer needed'
-        : stalled
-          ? 'In progress · check CLI'
-          : active?.preparing
-            ? 'Preparing'
-            : 'Working',
+      status === 'paused'
+        ? 'Paused · check terminal'
+        : active?.status === 'awaiting-input'
+          ? 'Answer needed'
+          : stalled
+            ? 'In progress · check CLI'
+            : active?.preparing
+              ? 'Preparing'
+              : 'Working',
     );
     text(
       'session-current-hint',
-      active?.status === 'awaiting-input'
-        ? active.question
-          ? 'Answer below to continue this request.'
-          : 'The saved question is unavailable. Open the request, or cancel it to free the queue.'
-        : stalled
-          ? 'This can take a few minutes. Results appear here when ready. Check your CLI for permissions or other actions waiting for you.'
-          : active?.origin
-            ? 'A local preview is running. Follow progress in Requests.'
-            : 'Follow progress in Requests.',
+      status === 'paused'
+        ? 'No progress was reported. Check your terminal for a permission prompt or another answer.'
+        : active?.status === 'awaiting-input'
+          ? active.question
+            ? 'Answer below to continue this request.'
+            : 'The saved question is unavailable. Open the request, or cancel it to free the queue.'
+          : stalled
+            ? 'This can take a few minutes. Results appear here when ready. Check your CLI for permissions or other actions waiting for you.'
+            : active?.origin
+              ? 'A local preview is running. Follow progress in Requests.'
+              : 'Follow progress in Requests.',
     );
     const questionHost = document.getElementById('session-question');
     const question = active?.question;
@@ -228,7 +332,8 @@
       cancel.hidden = !waiting;
       if (waiting) cancel.setAttribute('action', `/api/jobs/${encodeURIComponent(active.id)}/cancel`);
     }
-    const needsHelp = !agent.connected || status === 'blocked' || (status === 'connected' && !active && !agent.ready);
+    const needsHelp =
+      !agent.connected || status === 'blocked' || status === 'paused' || (status === 'connected' && !active && !agent.ready);
     const recovery = document.getElementById('session-recovery');
     if (recovery) recovery.hidden = !needsHelp;
     text(
@@ -237,18 +342,20 @@
         ? 'Your reply will be saved. Resume the same coding session to continue, or cancel this request to free the queue.'
         : status === 'unavailable'
           ? 'Could not read the connection status. Check the local server, then refresh.'
-          : stalled
-            ? 'This can take a few minutes. Results appear here when ready. Check your CLI for permissions or other actions waiting for you.'
-            : status === 'blocked'
-              ? 'Open Requests to review the queue, then resume Spequi.'
-              : status === 'unattached'
-                ? 'Start the spequi skill in your coding session to attach an agent.'
-                : status === 'connected'
-                  ? 'Resume the spequi skill in your coding session to receive requests.'
-                  : 'Resume the spequi skill in your coding session to reconnect.',
+          : status === 'paused'
+            ? 'No progress was reported. Check your terminal for a permission prompt or another answer, then continue this session.'
+            : stalled
+              ? 'This can take a few minutes. Results appear here when ready. Check your CLI for permissions or other actions waiting for you.'
+              : status === 'blocked'
+                ? 'Open Requests to review the queue, then resume Spequi.'
+                : status === 'unattached'
+                  ? 'Start the spequi skill in your coding session to attach an agent.'
+                  : status === 'connected'
+                    ? 'Resume the spequi skill in your coding session to receive requests.'
+                    : 'Resume the spequi skill in your coding session to reconnect.',
     );
     const detail = text('session-recovery-detail', 'If the old session cannot resume, stop it before ending the request in Requests.');
-    if (detail) detail.hidden = !stalled;
+    if (detail) detail.hidden = !(stalled || status === 'paused');
     const date = document.getElementById('mcp-report-date'),
       reported = Number(info.reportedAt);
     if (date) {
@@ -257,6 +364,243 @@
       date.title = valid ? new Date(reported).toLocaleString() : 'No connection report received';
       if (valid) date.setAttribute('datetime', new Date(reported).toISOString());
       else date.removeAttribute('datetime');
+    }
+    const approval = agent.approval,
+      approvalPending = approval?.status === 'pending',
+      paused = status === 'paused';
+    const decidedAt = Number(approval?.resolvedAt),
+      recentDecision = Number.isFinite(decidedAt) && decidedAt > 0 && Date.now() - decidedAt < 30000;
+    const showPaused = paused && !recentDecision;
+    const attentionHost = document.getElementById('agent-attention');
+    if (attentionHost) {
+      const visible = Boolean(approvalPending || showPaused);
+      const appearing = visible && attentionHost.hidden;
+      attentionHost.hidden = !visible;
+      attentionHost.dataset.state = approvalPending ? 'approval' : 'paused';
+      attentionHost.dataset.approval = approvalPending ? approval.id : '';
+      if (visible) {
+        const quiet = Number(agent.quietSince),
+          quietFor = Number.isFinite(quiet) ? Date.now() - quiet : 0;
+        const minutes = Math.max(1, Math.round(quietFor / 60000));
+        text('agent-attention-name', nameLabel || 'Your agent');
+        text('agent-attention-kind', approvalPending ? 'Permission request' : 'No recent activity');
+        const timer = document.getElementById('agent-attention-timer');
+        const expiresAt = Number(approval?.expiresAt);
+        if (timer) {
+          if (approvalPending && Number.isFinite(expiresAt) && expiresAt > 0) {
+            timer.hidden = false;
+            timer.dataset.expires = String(expiresAt);
+          } else {
+            timer.hidden = true;
+            delete timer.dataset.expires;
+          }
+        }
+        const heading = document.getElementById('agent-attention-title');
+        if (heading) {
+          const parts = Array.isArray(approval?.parts) ? approval.parts : [];
+          if (approvalPending && parts.some(Boolean))
+            heading.replaceChildren(
+              ...parts.flatMap((part, index) => {
+                if (!part) return [];
+                const node = index === 1 ? document.createElement('b') : document.createTextNode('');
+                node.textContent = part;
+                return [node];
+              }),
+            );
+          else heading.textContent = `${nameLabel || 'Your agent'} ${approvalPending ? 'needs permission' : 'paused'}`;
+        }
+        text(
+          'agent-attention-detail',
+          approvalPending
+            ? approval.summary || `${approval.tool || 'A tool call'} is waiting for your decision before it can run.`
+            : `No progress for ${minutes} minute${minutes === 1 ? '' : 's'}. It may be waiting for a permission prompt or another answer in the terminal.`,
+        );
+        const body = document.getElementById('agent-attention-command');
+        if (body) body.textContent = approvalPending ? approval.raw || approval.detail || '' : '';
+        const raw = document.getElementById('agent-attention-raw');
+        if (raw) {
+          raw.hidden = !approvalPending || !(approval.raw || approval.detail);
+          if (raw.hidden) raw.open = false;
+        }
+        if (!visible || appearing) {
+          const auto = attentionHost.querySelector('[data-approval-auto]');
+          if (auto) auto.checked = false;
+        }
+        for (const button of attentionHost.querySelectorAll('[data-approval-allow],[data-approval-deny],[data-approval-always]'))
+          button.hidden = !approvalPending;
+        synchronizeTimer();
+        const primary = attentionHost.querySelector('[data-approval-allow]');
+        if (appearing && approvalPending && primary && (document.activeElement === document.body || !document.activeElement))
+          primary.focus({ preventScroll: true });
+      }
+    }
+    const approvalKey = approval ? `${approval.id}:${approval.status}` : '';
+    if (approvalPending && approvalKey !== lastApprovalKey) {
+      const message = `${nameLabel || 'Your agent'} is waiting for permission${approval.tool ? ` · ${approval.tool}` : ''}.`;
+      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
+      if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+        try {
+          const notice = new Notification('Spequi', { body: message, tag: `spequi-approval-${approval.id}` });
+          notice.onclick = () => {
+            window.focus();
+            notice.close();
+          };
+        } catch {}
+      }
+    }
+    lastApprovalKey = approvalKey;
+    if (showPaused && previousStatus !== 'paused') {
+      const message = `${nameLabel || 'Your agent'} paused. Check your terminal for a permission prompt.`;
+      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
+      if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+        try {
+          new Notification('Spequi', { body: message, tag: 'spequi-paused' });
+        } catch {}
+      }
+    }
+  }
+  function synchronizeTimer() {
+    const timer = document.getElementById('agent-attention-timer');
+    if (!timer || timer.hidden) return;
+    const expires = Number(timer.dataset.expires),
+      left = expires - Date.now();
+    if (!Number.isFinite(expires) || left <= 0) {
+      timer.hidden = true;
+      return;
+    }
+    const seconds = Math.ceil(left / 1000);
+    timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`;
+  }
+  async function decide(decision, remember = false, auto = false) {
+    const approval = current?.approval;
+    const id = document.getElementById('agent-attention')?.dataset.approval || approval?.id;
+    if (!current || approval?.status !== 'pending' || !id) return;
+    const buttons = document.querySelectorAll('[data-approval-allow],[data-approval-deny],[data-approval-always]');
+    for (const button of buttons) button.disabled = true;
+    try {
+      const response = await fetch(auto ? '/api/permissions/auto' : `/api/permissions/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '',
+        },
+        body: JSON.stringify({ decision: remember ? 'always' : decision }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The decision could not be sent.');
+      document.dispatchEvent(
+        new window.CustomEvent('spequi-toast', {
+          detail: {
+            message:
+              decision === 'deny'
+                ? 'Denied. The agent will receive the denial.'
+                : auto
+                  ? 'Approved. Every request is auto-approved for the next 5 minutes.'
+                  : remember
+                    ? 'Approved, and saved as an always-allow rule.'
+                    : 'Approved. The agent will continue.',
+          },
+        }),
+      );
+      await refresh();
+    } catch (error) {
+      document.dispatchEvent(
+        new window.CustomEvent('spequi-toast', { detail: { message: error.message || 'The decision could not be sent.' } }),
+      );
+      await refresh();
+    } finally {
+      for (const button of buttons) if (button.isConnected) button.disabled = false;
+    }
+  }
+  function confirmAutoApprove() {
+    const dialog = document.getElementById('auto-approve-dialog');
+    const box = document.querySelector('[data-approval-auto]');
+    if (!dialog || !box || dialog.open) return;
+    dialog.returnValue = 'cancel';
+    dialog.showModal();
+    dialog.addEventListener(
+      'close',
+      () => {
+        const confirmed = dialog.returnValue === 'confirm';
+        if (box.isConnected) box.checked = false;
+        if (confirmed) void decide('allow', false, true);
+      },
+      { once: true },
+    );
+  }
+  const rulesHost = () => document.querySelector('[data-permission-rules]');
+  function renderRules(rules) {
+    const host = rulesHost();
+    if (!host) return;
+    host.replaceChildren();
+    if (!Array.isArray(rules) || !rules.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'No saved always-allow rules. Choosing Always allow on a permission request saves one here.';
+      host.append(empty);
+      return;
+    }
+    const list = document.createElement('ul');
+    list.className = 'permission-rule-list';
+    for (const rule of rules) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      label.className = 'permission-rule-label';
+      label.textContent = rule.label || rule.tool;
+      if (rule.target) label.title = `${rule.tool} · ${rule.target}`;
+      const meta = document.createElement('span');
+      meta.className = 'permission-rule-meta';
+      meta.textContent = rule.uses ? `used ${rule.uses}×` : 'not used yet';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'text-button permission-rule-remove';
+      remove.dataset.ruleRemove = rule.id;
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove the always-allow rule for ${label.textContent}`);
+      item.append(label, meta, remove);
+      list.append(item);
+    }
+    host.append(list);
+  }
+  async function loadRules() {
+    const host = rulesHost();
+    if (!host) return;
+    try {
+      const response = await fetch('/api/approval-rules', {
+        headers: { Accept: 'application/json' },
+        signal: globalThis.AbortSignal?.timeout?.(10000),
+      });
+      if (!response.ok) throw new Error('Saved rules are unavailable.');
+      renderRules((await response.json()).rules);
+    } catch {
+      const message = document.createElement('p');
+      message.textContent = 'Could not load saved rules.';
+      host.replaceChildren(message);
+    }
+  }
+  async function removeRule(button) {
+    const id = button.dataset.ruleRemove;
+    if (!id || button.disabled) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(`/api/approval-rules/${encodeURIComponent(id)}/remove`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '',
+        },
+        body: '{}',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The rule could not be removed.');
+      renderRules(result.rules);
+      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Always-allow rule removed.' } }));
+    } catch (error) {
+      if (button.isConnected) button.disabled = false;
+      document.dispatchEvent(
+        new window.CustomEvent('spequi-toast', { detail: { message: error.message || 'The rule could not be removed.' } }),
+      );
     }
   }
   async function refresh() {
@@ -349,6 +693,16 @@
       void checkConnection(check);
       return;
     }
+    const approvalChoice = event.target.closest('[data-approval-allow],[data-approval-deny],[data-approval-always]');
+    if (approvalChoice) {
+      const remember = approvalChoice.matches('[data-approval-always]');
+      void decide(remember ? 'allow' : approvalChoice.matches('[data-approval-allow]') ? 'allow' : 'deny', remember);
+      return;
+    }
+    if (event.target.closest('[data-attention-requests]')) {
+      document.querySelector('.topbar [data-requests-toggle]')?.click();
+      return;
+    }
     const mcpRefresh = event.target.closest('[data-mcp-refresh]');
     if (mcpRefresh) {
       if (mcpRefresh.disabled) return;
@@ -367,12 +721,23 @@
       document.querySelector('.topbar [data-requests-toggle]')?.click();
       return;
     }
+    const ruleRemove = event.target.closest('[data-rule-remove]');
+    if (ruleRemove) {
+      void removeRule(ruleRemove);
+      return;
+    }
     if (event.target.closest('[data-session-close]')) {
       close();
       opener?.focus();
       return;
     }
     if (!event.target.closest('#agent-connections, #mcp-connections')) close();
+  });
+  document.addEventListener('change', (event) => {
+    if (event.target.matches('[data-approval-auto]') && event.target.checked) confirmAutoApprove();
+  });
+  document.getElementById('settings-permissions')?.addEventListener('toggle', (event) => {
+    if (event.target.open) void loadRules();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && [...panels()].some((panel) => !panel.hidden)) {
@@ -384,4 +749,5 @@
   window.addEventListener('scroll', positionMCP, { passive: true });
   refresh();
   setInterval(refresh, 30000);
+  setInterval(synchronizeTimer, 1000);
 })();

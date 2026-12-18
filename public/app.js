@@ -785,8 +785,7 @@
           refresh();
         if (message.type === 'requests') document.dispatchEvent(new window.CustomEvent('requests-updated'));
         if (message.type === 'readiness' && message.change === document.getElementById('workspace')?.dataset.change) refresh();
-        if (['agent', 'heartbeat', 'connected'].includes(message.type)) updateAgent();
-        if (['permission', 'connected'].includes(message.type)) document.dispatchEvent(new window.CustomEvent('permissions-updated'));
+        if (['agent', 'heartbeat', 'connected', 'permission'].includes(message.type)) updateAgent();
       } catch {}
     });
     socket.addEventListener('close', () => {

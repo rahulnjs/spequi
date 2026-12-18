@@ -10,7 +10,7 @@ import { startServer } from '../src/server.mjs';
 import { claimNext, updateJob, listJobs, heartbeat, stopPolling, queueStatus } from '../src/jobs.mjs';
 import { askJob, jobInput } from '../src/job-dialogue.mjs';
 import { agentRequest } from '../src/agent-client.mjs';
-import { openBrowser } from '../src/startup.mjs';
+import { openBrowser } from '../src/browser.mjs';
 
 const argv = process.argv.slice(2);
 function option(name, fallback) {
@@ -39,9 +39,9 @@ async function agentCall(operation, payload, fallback) {
   if (connection.available) return operation === 'list' ? connection.result.jobs : connection.result;
   return fallback();
 }
-// --open shows the startup loader in the browser, or just reopens a server that is already running.
+// Opens the browser unless --no-open, or just reopens a server that is already running.
 async function start() {
-  const open = argv.includes('--open');
+  const open = !argv.includes('--no-open');
   try {
     const viewer = await startServer({ root, port: option('port') === undefined ? undefined : Number(option('port')), loader: open });
     if (open) openBrowser(viewer.origin);
@@ -80,7 +80,7 @@ try {
   const [command, subcommand, id] = argv;
   if (command === 'init') {
     print(await initProject(root));
-    if (argv.includes('--start')) await startServer({ root, port: option('port') === undefined ? undefined : Number(option('port')) });
+    if (argv.includes('--start')) await start();
   } else if (command === 'update') print(argv.includes('--check') ? await checkForUpdate(root) : await updateRuntime(root));
   else if (command === 'start' || command === 'serve') await start();
   else if (command === 'skill' && subcommand === 'install') print(await installSkill(root, argv.includes('--global')));
@@ -143,7 +143,7 @@ try {
   } else if (command === '--version' || command === '-v') process.stdout.write(viewerVersion + '\n');
   else
     process.stdout.write(
-      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Refresh the published runtime, or check versions\n  spequi start [--port 4310] [--open]  Serve the workspace; --open shows it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
+      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Refresh the published runtime, or check versions\n  spequi start [--port 4310] [--no-open]  Serve the workspace and open it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
     );
 } catch (error) {
   process.stderr.write(`spequi: ${error.message}\n`);

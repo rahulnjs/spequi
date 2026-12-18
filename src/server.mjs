@@ -81,6 +81,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   const state = createWorkspaceState(root, { check: readinessCheck, changed: (change) => broadcast('readiness', { change }) });
   let origin, wss, startup;
   const permissions = createPermissions(root, { changed: () => broadcast('permission'), watching: () => Boolean(wss?.clients.size) });
+  // The waiting permission request travels with the agent status, so every page shows the same card.
+  const statusOf = async (options) => ({ ...(await agentStatus(root, options)), approval: permissions.current() });
   const versionCheck = checkForUpdate(root);
   const send = (response, status, content, type = 'text/html; charset=utf-8', headers = {}) => {
     response.writeHead(status, {
@@ -223,16 +225,16 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             JSON.stringify({
               data,
               jobs: jobs.map(({ claimToken, instructions, ...job }) => job),
-              agent: await agentStatus(root, { jobs }),
+              agent: await statusOf({ jobs }),
             }),
             'application/json',
           );
         }
         if (url.pathname === '/api/agent-status')
-          return send(response, 200, JSON.stringify(await agentStatus(root, { jobs: await jobReader.read() })), 'application/json');
+          return send(response, 200, JSON.stringify(await statusOf({ jobs: await jobReader.read() })), 'application/json');
         if (url.pathname === '/api/requests') {
           const jobs = await jobReader.read(),
-            agent = await agentStatus(root, { jobs });
+            agent = await statusOf({ jobs });
           const result = requestPage(jobs, Object.fromEntries(url.searchParams), { agent, dismissed: await inboxState(root) });
           const expose = ({ claimToken, instructions, workflow, workingDirectory, ...job }) => job;
           return send(
@@ -248,13 +250,14 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         }
         if (url.pathname === '/api/permissions')
           return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
+        if (url.pathname === '/api/approval-rules') return send(response, 200, JSON.stringify({ rules: await permissions.rules() }), 'application/json');
         if (url.pathname === '/api/update-status') return send(response, 200, JSON.stringify(await versionCheck), 'application/json');
         if (url.pathname === '/api/privacy') return send(response, 200, JSON.stringify(await analyticsConsent(root)), 'application/json');
         if (url.pathname === '/api/activity') {
           const [jobs, drafts] = await Promise.all([jobReader.read(), listDrafts(root)]);
           const change = url.searchParams.get('change');
           const validChange = typeof change === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,160}$/.test(change);
-          const agent = await agentStatus(root, { jobs }),
+          const agent = await statusOf({ jobs }),
             selected = validChange
               ? {
                   id: change,
@@ -333,7 +336,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         if (startup && !request.headers['hx-request'] && !(await startup.finished()))
           return send(response, 200, startupPage({ version: viewerVersion, csrf }), 'text/html; charset=utf-8', security);
         const [data, jobs, drafts] = await Promise.all([state.data(), jobReader.read(), listDrafts(root)]);
-        const agent = await agentStatus(root, { jobs });
+        const agent = await statusOf({ jobs });
         const content = await workspace({
           root,
           data,
@@ -425,6 +428,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       const permissionMatch = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})$/);
       if (permissionMatch)
         return send(response, 200, JSON.stringify(await permissions.decide(permissionMatch[1], payload.decision)), 'application/json');
+      const ruleRemove = url.pathname.match(/^\/api\/approval-rules\/([a-f0-9-]{36})\/remove$/);
+      if (ruleRemove) return send(response, 200, JSON.stringify(await permissions.removeRule(ruleRemove[1])), 'application/json');
       const draftResume = url.pathname.match(/^\/api\/drafts\/([a-zA-Z0-9_-]+)\/resume$/);
       if (draftResume) return send(response, 200, JSON.stringify(await resumeDraft(root, draftResume[1])), 'application/json');
       const draftDelete = url.pathname.match(/^\/api\/drafts\/([a-zA-Z0-9_-]+)\/delete$/);

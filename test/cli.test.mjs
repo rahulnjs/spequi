@@ -11,7 +11,7 @@ test('init --start preserves the configured port when no port override is suppli
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'opsx cli '));
   await fs.mkdir(path.join(root, '.spequi'));
   await fs.writeFile(path.join(root, '.spequi/config.json'), '{"version":1,"port":0}');
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/spequi.mjs', import.meta.url)), 'init', '--start'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/spequi.mjs', import.meta.url)), 'init', '--start', '--no-open'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(async () => {
     if (child.exitCode === null) { const exit = once(child, 'exit'); child.kill(); await exit; }
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });

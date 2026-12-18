@@ -57,10 +57,10 @@ export async function installSkill(root, global = false) {
 // Adds Spequi's permission hook without touching the project's other settings.
 async function installHooks(root) {
   const command = `node "${runtime(root, 'cli.mjs')}" hook`;
-  const ours = (hook) => /\.spequi[\\/]cli\.mjs" hook$/.test(hook?.command || '');
+  const ours = (hook) => /\.spequi[\\/]cli\.mjs" hook( \w+)*$/.test(hook?.command || '');
   const results = {};
   // Claude Code and Codex read the timeout in seconds, GigaCode in milliseconds.
-  for (const [file, timeout] of [
+  for (const [file, timeout, extra = {}] of [
     ['.claude/settings.local.json', 300],
     ['.gigacode/settings.json', 300000],
     ['.codex/hooks.json', 300],
@@ -74,20 +74,26 @@ async function installHooks(root) {
       results[file] = 'skipped: not valid JSON';
       continue;
     }
-    const existing = settings?.hooks?.PermissionRequest ?? [];
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings) || !Array.isArray(existing)) {
+    const entries = { PermissionRequest: { hooks: [{ type: 'command', command, timeout }] }, ...extra };
+    if (
+      !settings ||
+      typeof settings !== 'object' ||
+      Array.isArray(settings) ||
+      Object.keys(entries).some((event) => !Array.isArray(settings.hooks?.[event] ?? []))
+    ) {
       results[file] = 'skipped: unexpected format';
       continue;
     }
-    const others = existing.flatMap((group) => {
-      if (!group?.hooks?.some(ours)) return [group];
-      const hooks = group.hooks.filter((hook) => !ours(hook));
-      return hooks.length ? [{ ...group, hooks }] : [];
-    });
-    await writeJSON(target, {
-      ...settings,
-      hooks: { ...settings.hooks, PermissionRequest: [...others, { hooks: [{ type: 'command', command, timeout }] }] },
-    });
+    const hooks = { ...settings.hooks };
+    for (const [event, entry] of Object.entries(entries)) {
+      const others = (hooks[event] ?? []).flatMap((group) => {
+        if (!group?.hooks?.some(ours)) return [group];
+        const kept = group.hooks.filter((hook) => !ours(hook));
+        return kept.length ? [{ ...group, hooks: kept }] : [];
+      });
+      hooks[event] = [...others, entry];
+    }
+    await writeJSON(target, { ...settings, hooks });
     results[file] = 'installed';
   }
   return results;
