@@ -112,7 +112,8 @@
     if (focus) studio?.querySelector('[data-studio-question]')?.focus({ preventScroll: true });
   }
   function openQuestionDialog(dialog = document.getElementById('question-dialog')) {
-    if (!dialog?.showModal || dialog.open || dialog.dataset.dismissed === 'true') return;
+    // The dialog lives in the shell and stays empty until a question arrives, so never open it blank.
+    if (!dialog?.showModal || dialog.open || dialog.dataset.dismissed === 'true' || !dialog.querySelector('.studio-question')) return;
     dialog.showModal();
     dialog.addEventListener(
       'close',

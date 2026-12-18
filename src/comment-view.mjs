@@ -11,6 +11,34 @@ const locationLabel = (comment) =>
       ? 'Document note'
       : 'File note'
     : `${comment.side === 'document' ? 'Document' : comment.side === 'current' ? 'Current' : 'Proposed'} L${comment.start}${comment.end !== comment.start ? `–${comment.end}` : ''}`;
+const updateLabels = {
+  queued: 'Waiting for your agent',
+  running: 'Applying your comments to the plan',
+  'awaiting-input': 'Waiting for your answer',
+};
+const elapsedLabel = (ms) =>
+  ms >= 3600000
+    ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+    : ms >= 60000
+      ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
+      : `${Math.max(0, Math.round(ms / 1000))}s`;
+// Same request card the planning conversation shows, so one look says what the update is doing.
+function updateProgress(job) {
+  const running = job.status === 'running',
+    started = Date.parse(job.createdAt || job.updatedAt);
+  const stamp = Number.isFinite(started) ? new Date(started).toISOString() : '';
+  const elapsed =
+    running && stamp
+      ? `<time class="studio-progress-elapsed" datetime="${e(stamp)}" data-elapsed="${e(stamp)}" data-elapsed-live>${e(elapsedLabel(Date.now() - started))}</time>`
+      : '';
+  const latest = job.logs?.at(-1)?.message || '';
+  const voice = latest
+    ? running
+      ? `<span class="working-text">${e(latest)}</span>`
+      : e(latest)
+    : 'Progress will appear here as the agent works.';
+  return `<div class="studio-progress" role="status"><span class="studio-progress-indicator" ${running ? 'data-working' : ''} aria-hidden="true"></span><div class="studio-progress-body"><div class="studio-progress-head"><strong>${e(updateLabels[job.status] || 'Updating the spec')}</strong>${elapsed}</div><p class="studio-voice">${voice}</p><p class="studio-progress-meta"><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></p></div></div>`;
+}
 
 export function renderCommentComposer({ file, scope, artifact = false, document = false }, { icon }) {
   if (!file) return '';
@@ -79,7 +107,7 @@ export function renderComments({ comments, job, file, selected, jobs, base, file
     (item) =>
       item.action === 'update-specs' && item.change === selected.id && ['queued', 'running', 'awaiting-input'].includes(item.status),
   );
-  const lastUpdate = jobs.find((item) => item.action === 'update-specs' && item.change === selected.id);
+  const lastUpdate = pendingUpdate ? null : jobs.find((item) => item.action === 'update-specs' && item.change === selected.id);
   const groups = paths
     .map((target) => {
       const notes = comments.filter((comment) => comment.file === target).sort((a, b) => Number(isSent(a)) - Number(isSent(b)));
@@ -90,9 +118,11 @@ export function renderComments({ comments, job, file, selected, jobs, base, file
     .join('');
   const composer =
     file && !artifact ? `<div data-diff-composer-home>${renderCommentComposer({ file, scope: commentScope }, { icon })}</div>` : '';
-  const updateForm =
-    unsent || pendingUpdate
-      ? `<div class="review-feedback-actions"><form method="post" action="${endpoint}/update-specs" data-spec-update data-preview="${job.id}" data-change="${e(selected.id)}" data-count="${unsent || ''}" data-pending-status="${pendingUpdate?.status || ''}" data-blocked="${Boolean(!unsent || selected?.archived || pendingUpdate)}"><button type="submit" class="button primary" title="Send all review comments to your agent to update OpenSpec" ${!unsent || selected?.archived || pendingUpdate ? 'disabled' : ''}>${icon('spark')}<span data-update-label>${pendingUpdate ? (pendingUpdate.status === 'running' ? 'Updating…' : 'Queued') : `Update spec · ${unsent}`}</span></button></form></div><p class="review-update-hint">Updates the spec using all review comments.</p>`
+  const updateHint = '<p class="review-update-hint">Updates the spec using all review comments.</p>';
+  const updateForm = pendingUpdate
+    ? `${updateProgress(pendingUpdate)}${updateHint}`
+    : unsent
+      ? `<div class="review-feedback-actions"><form method="post" action="${endpoint}/update-specs" data-spec-update data-preview="${job.id}" data-change="${e(selected.id)}" data-count="${unsent}" data-blocked="${Boolean(selected?.archived)}"><button type="submit" class="button primary" title="Send all review comments to your agent to update OpenSpec" ${selected?.archived ? 'disabled' : ''}>${icon('spark')}<span data-update-label>Update spec · ${unsent}</span></button></form></div>${updateHint}`
       : comments.length
         ? `<p class="review-update-idle">${icon('check')}<span>All comments were sent with the last update.</span></p>`
         : '';

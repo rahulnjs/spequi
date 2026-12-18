@@ -479,17 +479,19 @@ test('Update spec submits once without HTMX, retains drafts and exposes retryabl
   assert.equal(form().getAttribute('aria-busy'), 'true');
   await refresh(); submit(); assert.equal(requests.length, before + 1, 'refresh cannot enable a second update');
   release();
-  await waitFor(() => !form().hasAttribute('aria-busy') && toasts.length === 1);
+  await waitFor(() => !form()?.hasAttribute('aria-busy') && toasts.length === 1);
   assert.match(toasts[0].message, /Spec update queued/);
   assert.equal(Boolean(document.querySelector('#review-feedback .success-message')), false);
   const queued = (await listJobs(root)).filter(item => item.action === 'update-specs'); assert.equal(queued.length, 1);
   assert.equal(typeof queued[0].feedbackId, 'string');
-  assert.equal(form().querySelector('button').disabled, true);
+  // A queued update swaps the form for the request progress card.
+  assert.equal(form(), null);
+  assert.match(document.querySelector('.review-comments-section .studio-progress').textContent, /Waiting for your agent/);
   assert.equal(document.getElementById('workspace').dataset.change, 'review');
   assert.equal(document.getElementById('review-comment-body').value, 'Keep my unfinished note.');
   const claimed = await claimNext(root, 'Stability agent');
   assert.equal(claimed.id, queued[0].id); await refresh();
-  assert.equal(document.querySelector('[data-update-label]').textContent, 'Updating…');
+  assert.match(document.querySelector('.studio-progress-head strong').textContent, /Applying your comments/);
   await updateJob(root, claimed.id, claimed.claimToken, 'fail', '<script>Need clearer requirements</script>'); await refresh();
   assert.ok(document.querySelector('.comment-update-status.failed[open]'));
   assert.match(document.querySelector('.comment-update-status.failed').textContent, /Need clearer requirements/);
@@ -498,7 +500,7 @@ test('Update spec submits once without HTMX, retains drafts and exposes retryabl
   await refresh('/?change=review&doc=openspec%2Fchanges%2Freview%2Ftasks.md');
   assert.ok(document.getElementById('review-comment-form'), 'Task documents support comments too');
   submit();
-  await waitFor(() => form().dataset.blocked === 'true' && !form().hasAttribute('aria-busy'));
+  await waitFor(() => !form() || (form().dataset.blocked === 'true' && !form().hasAttribute('aria-busy')));
   const retry = await claimNext(root, 'Stability agent'); assert.notEqual(retry.feedbackId, claimed.feedbackId);
   await updateJob(root, retry.id, retry.claimToken, 'finish', 'Planning revised and validated'); await refresh();
   assert.match(document.querySelector('.comment-update-status.completed').textContent, /Planning revised and validated/);

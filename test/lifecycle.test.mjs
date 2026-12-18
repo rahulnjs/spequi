@@ -149,9 +149,9 @@ test('shared workspace protects replies, escapes questions, and retains review n
   const job = await claimNext(root, 'Same session');
   const { question } = await askJob(root, job.id, job.claimToken, { message: '<script>Question</script>', options: ['One', 'Two'] });
   document = await get();
-  assert.equal(document.querySelector('.studio-question-text').textContent, '<script>Question</script>');
+  // The waiting question is built in the browser inside #question-dialog, never in the server page.
+  assert.equal(document.querySelector('#studio').dataset.awaitingInput, 'true');
   assert.equal(Boolean(document.querySelector('.studio-question script')), false);
-  assert.equal(document.querySelectorAll('.studio-choice').length, 2);
   const endpoint = `/api/lifecycle/jobs/${job.id}/reply`;
   assert.equal((await post(endpoint, { questionId: question.id, answer: 'One' }, '')).status, 403);
   assert.equal((await post(endpoint, { questionId: question.id, answer: 'One' })).status, 200);

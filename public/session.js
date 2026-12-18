@@ -326,6 +326,25 @@
         if (question && waiting) questionHost.append(window.spequiQuestionForm(active, question, 'agent'));
       }
     }
+    const questionDialog = document.getElementById('question-dialog');
+    if (questionDialog) {
+      const answerKey = question && waiting ? `${active.id}:${question.id}` : '';
+      if (answerKey !== questionDialog.dataset.questionKey) {
+        questionDialog.dataset.questionKey = answerKey;
+        delete questionDialog.dataset.dismissed;
+        questionDialog.replaceChildren();
+        if (answerKey) questionDialog.append(window.spequiStudioQuestionForm(active, question));
+        else if (questionDialog.open) questionDialog.close();
+      }
+      if (answerKey && !questionDialog.open && questionDialog.dataset.dismissed !== 'true' && questionDialog.showModal)
+        questionDialog.showModal();
+      if (!questionDialog.dataset.questionCloseBound) {
+        questionDialog.dataset.questionCloseBound = 'true';
+        questionDialog.addEventListener('close', () => {
+          questionDialog.dataset.dismissed = 'true';
+        });
+      }
+    }
     const cancel = document.getElementById('session-cancel-request');
     if (cancel) {
       cancel.hidden = !waiting;

@@ -163,14 +163,12 @@ test('Studio runs the real same-session conversation, revision, preview, apply a
   const { askJob, jobInput } = await import('../src/job-dialogue.mjs');
   const asked = await askJob(root, owned.id, owned.claimToken, { message: '<script>Which greeting?</script>', options: ['Welcome','Hello'] });
   document = await get('shape');
-  assert.equal(document.querySelector('.studio-question-text').textContent, '<script>Which greeting?</script>');
+  assert.equal(document.querySelector('#studio').dataset.awaitingInput, 'true');
   assert.equal(document.querySelector('.studio-question script'), null);
   assert.equal(document.querySelector('#studio-composer').hasAttribute('hidden'), true);
   assert.equal(document.querySelector('.studio-agent-note'), null);
-  assert.equal(document.querySelector('[data-studio-question]').dataset.studioQuestion, asked.question.id);
-  assert.equal(document.querySelector('[data-studio-question]').tabIndex, -1);
+  assert.ok(document.querySelector('[data-studio-question-jump]'));
   assert.equal(document.querySelector('[data-studio-expand]').getAttribute('aria-controls'), 'studio-body');
-  assert.ok(document.querySelector('[data-studio-question] [type=submit]'));
   assert.equal((await post('/api/lifecycle/actions', { action: 'preview', change: 'flow' })).status, 400);
   const reply = `/api/lifecycle/jobs/${owned.id}/reply`;
   assert.equal((await post(reply, { questionId: asked.question.id, answer: 'Welcome' }, '')).status, 403);
@@ -213,7 +211,7 @@ test('Studio runs the real same-session conversation, revision, preview, apply a
   assert.match(document.querySelector('.studio-finish').textContent, /Welcome message matches/);
   await request('archive');owned = await claimNext(root, 'Current session');
   const confirmation = await askJob(root, owned.id, owned.claimToken, { message: 'Archive the selected change?', options: ['Archive','Keep active'] });
-  assert.ok((await get('finish')).querySelector('[data-studio-question]'));
+  assert.equal((await get('finish')).querySelector('#studio').dataset.awaitingInput, 'true');
   await assert.rejects(updateJob(root, owned.id, owned.claimToken, 'finish', 'Not answered'), /not running/);
   await post(`/api/lifecycle/jobs/${owned.id}/reply`, { questionId: confirmation.question.id, answer: 'Archive' });
   await fs.mkdir(path.join(root, 'openspec/changes/archive'), { recursive: true });

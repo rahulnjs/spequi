@@ -62,6 +62,91 @@
     section.append(heading, message, form);
     return section;
   };
+  // The centered modal shows the same question card as the planning page, not the compact panel form.
+  window.spequiStudioQuestionForm = (job, question) => {
+    const node = (tag, className) => {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      return item;
+    };
+    const section = node('section', 'studio-question');
+    const head = node('div', 'studio-question-head'),
+      badge = node('span', 'studio-question-icon'),
+      heading = node('div');
+    badge.setAttribute('aria-hidden', 'true');
+    badge.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.1 9a3 3 0 1 1 4.6 2.5c-.9.6-1.7 1.2-1.7 2.5"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>';
+    const title = node('h3', 'studio-question-title');
+    title.textContent = 'Your agent needs an answer';
+    const subtitle = node('p');
+    subtitle.textContent = 'The conversation is paused until you reply.';
+    heading.append(title, subtitle);
+    head.append(badge, heading);
+    const body = node('div', 'studio-question-body');
+    const prompt = node('p', 'studio-question-text');
+    prompt.id = `studio-question-${question.id}`;
+    prompt.textContent = question.message;
+    section.setAttribute('aria-labelledby', prompt.id);
+    const form = node('form');
+    form.id = `studio-answer-${question.id}`;
+    form.action = `/api/lifecycle/jobs/${encodeURIComponent(job.id)}/reply`;
+    form.method = 'post';
+    form.dataset.lifecycleForm = '';
+    form.dataset.requestScope = job.id;
+    const identity = node('input');
+    identity.type = 'hidden';
+    identity.name = 'questionId';
+    identity.value = question.id;
+    form.append(identity);
+    const options = question.options || [];
+    if (options.length) {
+      const fieldset = node('fieldset', 'studio-options'),
+        legend = node('legend', 'studio-options-legend');
+      legend.textContent = 'Answer';
+      fieldset.append(legend);
+      options.forEach((option, index) => {
+        const label = node('label', 'studio-choice'),
+          input = node('input'),
+          key = node('span', 'studio-choice-key'),
+          text = node('span');
+        input.type = 'radio';
+        input.name = 'choice';
+        input.value = option;
+        key.setAttribute('aria-hidden', 'true');
+        key.textContent = String.fromCharCode(65 + index);
+        text.textContent = option;
+        label.append(input, key, text);
+        fieldset.append(label);
+      });
+      form.append(fieldset);
+    }
+    const label = node('label', 'studio-reply-label');
+    label.htmlFor = `studio-reply-${question.id}`;
+    label.textContent = options.length ? 'Additional context (optional)' : 'Your answer';
+    const answer = node('textarea');
+    answer.id = label.htmlFor;
+    answer.name = 'answer';
+    answer.rows = 3;
+    answer.maxLength = 6000;
+    answer.required = !options.length;
+    const foot = node('div', 'studio-question-foot');
+    const decide = node('button', 'studio-decide');
+    decide.type = 'button';
+    decide.dataset.lifecycleSkip = '';
+    decide.textContent = 'Let your agent decide';
+    const submit = node('button', 'button primary');
+    submit.type = 'submit';
+    submit.textContent = 'Reply & continue';
+    foot.append(decide, submit);
+    const feedback = node('div');
+    feedback.dataset.lifecycleFeedback = '';
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+    form.append(label, answer, foot, feedback);
+    body.append(prompt, form);
+    section.append(head, body);
+    return section;
+  };
   function remember(form) {
     drafts.set(
       key(form),

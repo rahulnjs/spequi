@@ -1589,6 +1589,27 @@
   line-height: 1.6;
   color: var(--muted);
 }
+.review-comments-section .studio-progress {
+  margin: 0 0 10px;
+}
+.review-comments-section .studio-progress-head {
+  align-items: flex-start;
+  gap: 8px;
+}
+.review-comments-section .studio-progress-head strong {
+  font-size: 12px;
+  line-height: 1.4;
+  min-width: 0;
+}
+.review-comments-section .studio-progress-elapsed {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.review-comments-section .studio-progress p.studio-voice {
+  font-size: 11.5px;
+}
 .comment-group-path > small {
   white-space: nowrap;
   overflow: hidden;

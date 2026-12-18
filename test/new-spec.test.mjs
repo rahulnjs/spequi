@@ -68,7 +68,7 @@ test('real creation screens retain their request and open generated documents af
  document=await get(created.url);assert.equal(document.querySelector('#workspace').dataset.change,'');assert.match(document.querySelector('.creation-heading').textContent,/plan is queued/);
  const owned=await claimNext(root,'This session');
  const question=await askJob(root,owned.id,owned.claimToken,{message:'Which policy should the new feature follow?',options:['First','Second']});
- document=await get(created.url);assert.ok(document.querySelector('[data-studio-question]'));assert.equal(document.querySelector('#studio-composer'),null);assert.match(document.querySelector('#question-dialog').textContent,/Which policy/);
+ document=await get(created.url);assert.equal(document.querySelector('#studio').dataset.awaitingInput,'true');assert.equal(document.querySelector('#studio-composer'),null);assert.ok(document.querySelector('#question-dialog'));
  await post(`/api/lifecycle/jobs/${owned.id}/reply`,{questionId:question.question.id,answer:'First'});
  await put(root,'openspec/changes/fresh-idea/.openspec.yaml','schema: spec-driven\n');
  await put(root,'openspec/changes/fresh-idea/proposal.md','# Fresh generated proposal\n\nThe requested feature.\n');

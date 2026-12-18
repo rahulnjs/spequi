@@ -55,7 +55,9 @@ export async function getPreviewContext(root, params, jobs, selected) {
 }
 
 export function changedFilesNavigation(context, params, selected, { link }) {
-  const { job, result, file } = context;
+  const { job, file, pending } = context;
+  // While a request is in flight the list matches the generation state, not the previous preview.
+  const result = pending ? null : context.result;
   const build = params.view === 'studio';
   const destination = build ? { view: 'studio', stage: 'implement', pane: 'document', q: params.q } : { view: 'preview' };
   const label = (change) => {
@@ -109,7 +111,8 @@ export async function renderPreview({ root, params, selected, agent, context, co
       : '';
   const tools =
     selected && !selected.archived ? await renderSourcePreviewTools(root, selected, Boolean(result), context.workflowPending, icon) : '';
-  if (!job) {
+  // A request in flight always shows the same generation state as a first run, never a stale diff.
+  if (!job || pending) {
     if (!pending && changeState(selected).complete)
       return (
         completedEmpty(selected, { icon, link, empty }, false, failure) +
