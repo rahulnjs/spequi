@@ -7,10 +7,29 @@ import { spawn } from 'node:child_process';
 const runtime = __SPEQUI_RUNTIME__;
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = [...process.argv.slice(2), '--root', root];
-const isFile = async file => Boolean(file && await fs.stat(file).then(stat => stat.isFile(), () => false));
+const pendingFile = path.join(root, '.spequi/pending.json');
+const activatedFile = path.join(root, '.spequi/activated.json');
+const isFile = async (file) =>
+  Boolean(
+    file &&
+    (await fs.stat(file).then(
+      (stat) => stat.isFile(),
+      () => false,
+    )),
+  );
+const readJSON = async (file) =>
+  fs
+    .readFile(file, 'utf8')
+    .then(JSON.parse, () => null)
+    .catch(() => null);
+const versionOf = async (file) => (await readJSON(path.resolve(path.dirname(file || '.'), '../package.json')))?.version;
 
 async function npmEntry() {
-  const candidates = [process.env.npm_execpath, runtime.npmCLI, path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')];
+  const candidates = [
+    process.env.npm_execpath,
+    runtime.npmCLI,
+    path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'),
+  ];
   for (const directory of (process.env.PATH || '').split(path.delimiter)) {
     if (!directory) continue;
     candidates.push(path.join(directory, 'node_modules/npm/bin/npm-cli.js'));
@@ -23,16 +42,69 @@ async function npmEntry() {
   throw new Error('npm could not be found. Install Node.js with npm, then retry, or run npx ' + runtime.spec + ' start in this project.');
 }
 
+function run(file, list) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [file, ...list], { cwd: root, stdio: 'inherit', shell: false });
+    child.once('error', reject);
+    child.once('exit', (code) => resolve(code ?? 1));
+  });
+}
+
+// The switch happens here and only here: no server is bound yet, no request is
+// running, and no agent holds this runtime. A marker that no longer matches its
+// files is dropped instead of trusted, so a cleared npm cache costs a re-download
+// rather than a broken launch.
+async function activatePending() {
+  const pending = await readJSON(pendingFile);
+  if (!pending?.version || !pending.cli) return null;
+  if (!(await isFile(pending.cli)) || (await versionOf(pending.cli)) !== pending.version) {
+    await fs.rm(pendingFile, { force: true });
+    return null;
+  }
+  if (pending.version !== runtime.version) {
+    const code = await run(pending.cli, ['init', '--root', root]);
+    if (code !== 0) {
+      process.stderr.write(
+        'spequi: ' + pending.version + ' could not be applied. Staying on ' + runtime.version + '; it will retry at the next start.\n',
+      );
+      return null;
+    }
+  }
+  await fs.writeFile(
+    activatedFile,
+    JSON.stringify({ from: pending.from, to: pending.version, at: new Date().toISOString(), notes: pending.notes || [] }, null, 2),
+  );
+  await fs.rm(pendingFile, { force: true });
+  return pending.cli;
+}
+
 try {
+  const activated = await activatePending().catch((error) => {
+    process.stderr.write('spequi: ' + error.message + '\n');
+    return null;
+  });
   // A retained installation is a fast path, not a permanent cache dependency.
   const packageFile = runtime.cli && path.resolve(path.dirname(runtime.cli), '../package.json');
-  const installed = await fs.readFile(packageFile || '', 'utf8').then(JSON.parse, () => null).catch(() => null);
-  const local = installed?.name === runtime.name && installed.version === runtime.version && await isFile(runtime.cli);
-  const launch = local ? [runtime.cli, ...args] : [await npmEntry(), 'exec', '--yes', '--package=' + runtime.spec, '--', runtime.command || runtime.name, ...args];
+  const installed = await fs
+    .readFile(packageFile || '', 'utf8')
+    .then(JSON.parse, () => null)
+    .catch(() => null);
+  const local = activated ? true : installed?.name === runtime.name && installed.version === runtime.version && (await isFile(runtime.cli));
+  const launch = activated
+    ? [activated, ...args]
+    : local
+      ? [runtime.cli, ...args]
+      : [await npmEntry(), 'exec', '--yes', '--package=' + runtime.spec, '--', runtime.command || runtime.name, ...args];
   const child = spawn(process.execPath, launch, { cwd: root, stdio: 'inherit', shell: false });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
-  child.once('error', error => { process.stderr.write('spequi: ' + error.message + '\n'); process.exitCode = 1; });
-  child.once('exit', (code, signal) => { process.exitCode = code ?? (signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 1); });
+  child.once('error', (error) => {
+    process.stderr.write('spequi: ' + error.message + '\n');
+    process.exitCode = 1;
+  });
+  child.once('exit', (code, signal) => {
+    process.exitCode = code ?? (signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 1);
+  });
 } catch (error) {
-  process.stderr.write('spequi: ' + error.message + '\n'); process.exitCode = 1;
+  process.stderr.write('spequi: ' + error.message + '\n');
+  process.exitCode = 1;
 }

@@ -122,4 +122,4 @@ Verification is read-only and does not run tests or builds. The agent writes a M
 
 ## Runtime updates
 
-Run `/spequi update` in the host coding agent to refresh Spequi itself. This is different from the browser composer's `/update`, which revises planning documents. Startup checks show a version notice only; no automatic update occurs. Resolve active requests before updating, stop the project server, update, reload the skill from disk and restart/reattach. Queued work and project state are retained.
+Run `/spequi update` in the host coding agent to stage the next Spequi release. This is different from the browser composer's `/update`, which revises planning documents. Startup also stages in the background; a cube pill beside Settings marks the staged version and opens its notes, and nothing is replaced until the next cold start, when the launcher runs the staged copy's `init`, records the version pair and launches it. So no request has to be resolved and no server has to be stopped to download. After the restart, reload the skill from disk and reattach; queued work and project state are retained.

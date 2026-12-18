@@ -94,9 +94,9 @@ This is a convenience, not a security boundary. Read [Permission prompts](docs/s
 
 After updating, restart your agent; in Codex, approve the changed hook with `/hooks`.
 
-Startup checks the configured npm registry; a red dot on Settings and plain text inside indicate an available update; it never updates automatically. When requests are settled, run **`/spequi update` in your coding agent**. The skill stops this project's server, runs `node .spequi/cli.mjs update`, reloads the refreshed skill and restarts/reattaches. Project state and queued requests are kept. Customized managed files and local development checkouts are protected. Offline checks do not prevent startup.
+Startup checks the configured npm registry. A newer release downloads in the background while the workspace keeps running, and a cube pill beside Settings marks the version that is ready; clicking it shows what is in that release. Nothing is replaced while Spequi is running: the launcher applies the downloaded version at the next start, so active requests, the attached agent and the current copy are never swapped underneath themselves. The first start on the new version confirms it with one dismissible toast rather than a dialog; `Don't show again` in that dialog silences the toast for later versions, and the pill stays the way back to the notes.
 
-`node .spequi/cli.mjs update --check` checks versions without updating. The browser composer's `/update <revision>` still revises a plan.
+Run **`/spequi update` in your coding agent** to stage immediately instead of waiting for the background download. `node .spequi/cli.mjs update --check` checks versions without downloading. A staged copy whose files disappear (for example after `npm cache clean --force`) is dropped rather than trusted: the next start stays on the pinned version and downloads again. Offline checks do not prevent startup. Customized managed files and local development checkouts are protected; the browser composer's `/update <revision>` still revises a plan.
 
 ## Documentation
 

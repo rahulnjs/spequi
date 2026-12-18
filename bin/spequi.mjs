@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { readJSON, runtime } from '../src/files.mjs';
-import { checkForUpdate, updateRuntime } from '../src/updates.mjs';
+import { checkForUpdate, stageUpdate } from '../src/updates.mjs';
 import { reportSession } from '../src/agent-session.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { initProject, installSkill, viewerVersion } from '../src/project.mjs';
@@ -81,7 +82,20 @@ try {
   if (command === 'init') {
     print(await initProject(root));
     if (argv.includes('--start')) await start();
-  } else if (command === 'update') print(argv.includes('--check') ? await checkForUpdate(root) : await updateRuntime(root));
+  } else if (command === 'update') {
+    if (argv.includes('--check')) print(await checkForUpdate(root));
+    else {
+      const staged = await stageUpdate(root);
+      print(staged);
+      if (staged.staged)
+        process.stdout.write(
+          `spequi: ${staged.version} is downloaded. It applies the next time this project starts; the running copy is unchanged.\n`,
+        );
+      else if (staged.development) process.stdout.write('spequi: this runtime is a local source checkout. Update the checkout yourself.\n');
+      else if (staged.error) process.stderr.write(`spequi: ${staged.error}\n`);
+    }
+  } else if (command === 'runtime' && subcommand === 'path')
+    print({ version: viewerVersion, dir: fileURLToPath(new URL('../', import.meta.url)), cli: fileURLToPath(import.meta.url) });
   else if (command === 'start' || command === 'serve') await start();
   else if (command === 'skill' && subcommand === 'install') print(await installSkill(root, argv.includes('--global')));
   else if (command === 'hook') await permissionHook();
@@ -143,7 +157,7 @@ try {
   } else if (command === '--version' || command === '-v') process.stdout.write(viewerVersion + '\n');
   else
     process.stdout.write(
-      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Refresh the published runtime, or check versions\n  spequi start [--port 4310] [--no-open]  Serve the workspace and open it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
+      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Download the next release, or check versions\n  spequi runtime path        Print this copy's version, directory and entry file\n  spequi start [--port 4310] [--no-open]  Serve the workspace and open it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
     );
 } catch (error) {
   process.stderr.write(`spequi: ${error.message}\n`);

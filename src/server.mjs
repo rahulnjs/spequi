@@ -36,7 +36,7 @@ import { reportSession } from './agent-session.mjs';
 import { createWorkspaceState } from './workspace-state.mjs';
 import { listDrafts, saveDraft, deleteDraft, resumeDraft } from './drafts.mjs';
 import { requestPage, deleteRequest, retryRequest, dismissRequest, inboxState } from './requests.mjs';
-import { checkForUpdate } from './updates.mjs';
+import { checkForUpdate, stageUpdate, updateState } from './updates.mjs';
 import { viewerVersion } from './project.mjs';
 import { conversation } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
@@ -251,7 +251,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         if (url.pathname === '/api/permissions')
           return send(response, 200, JSON.stringify({ items: permissions.list() }), 'application/json');
         if (url.pathname === '/api/approval-rules') return send(response, 200, JSON.stringify({ rules: await permissions.rules() }), 'application/json');
-        if (url.pathname === '/api/update-status') return send(response, 200, JSON.stringify(await versionCheck), 'application/json');
+        if (url.pathname === '/api/update-status')
+          return send(response, 200, JSON.stringify({ ...(await versionCheck), ...(await updateState(root)) }), 'application/json');
         if (url.pathname === '/api/privacy') return send(response, 200, JSON.stringify(await analyticsConsent(root)), 'application/json');
         if (url.pathname === '/api/branches') return send(response, 200, JSON.stringify(await branchPalette(root)), 'application/json');
         if (url.pathname === '/api/activity') {
@@ -773,8 +774,13 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       `\n  spequi\n  ${origin}\n  Project: ${root}\n\n  Attach the spequi skill in your agent to handle workflows.\n  Press Ctrl+C to stop.\n\n`,
     );
   void versionCheck.then((info) => {
-    if (info.available && !quiet)
-      process.stdout.write(`  Spequi ${info.latest} is available (running ${info.current}). Run /spequi update in your agent when idle.\n`);
+    if (!info.available || quiet || info.development) return;
+    process.stdout.write(
+      `  Spequi ${info.latest} is available (running ${info.current}). It downloads in the background and applies at the next start.\n`,
+    );
+    void stageUpdate(root, info.latest).then((staged) => {
+      if (staged.staged) process.stdout.write(`  Spequi ${staged.version} is downloaded. It applies the next time this project starts.\n`);
+    });
   });
   const close = async () => {
     if (closed) return;

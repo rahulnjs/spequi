@@ -899,7 +899,7 @@
     const toggle = document.querySelector('[data-privacy-toggle]'),
       dot = document.querySelector('[data-privacy-dot]');
     if (dot) dot.hidden = !update && !pending;
-    const label = update ? 'Settings — Spequi update available' : pending ? 'Settings — choose a usage preference' : 'Settings';
+    const label = update ? 'Settings — Spequi update is ready' : pending ? 'Settings — choose a usage preference' : 'Settings';
     toggle?.setAttribute('aria-label', label);
     toggle?.setAttribute('title', label);
   };
@@ -936,23 +936,172 @@
       button.disabled = false;
     }
   });
-  void fetch('/api/update-status')
-    .then((response) => (response.ok ? response.json() : null))
-    .then((info) => {
-      if (!info) return;
-      panel.dataset.updateAvailable = String(Boolean(info.available));
-      const note = document.querySelector('[data-update-note]');
-      if (!info.available) {
-        if (note) note.textContent = `Spequi ${info.current}${info.unavailable ? ' · Update check unavailable offline' : ' · Up to date'}`;
-        return;
+})();
+
+(() => {
+  const pill = document.querySelector('[data-update-pill]'),
+    dot = document.querySelector('[data-privacy-dot]');
+  const dialog = document.getElementById('update-dialog'),
+    toast = document.getElementById('update-toast');
+  const note = document.querySelector('[data-update-note]'),
+    toggle = document.querySelector('[data-privacy-toggle]');
+  if (!dialog) return;
+  const part = (name) => dialog.querySelector(`[data-update-${name}]`);
+  const eyebrow = part('eyebrow'),
+    title = part('title'),
+    sub = part('sub'),
+    notes = part('notes'),
+    mute = part('mute'),
+    muteInput = part('mute-input');
+  const read = (key) => {
+    try {
+      return localStorage.getItem(key) || '';
+    } catch {
+      return '';
+    }
+  };
+  const write = (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {}
+  };
+  const MUTE = 'spequi-update-muted',
+    SEEN = 'spequi-update-seen';
+  let status = null;
+
+  // The settings dot also flags a pending usage-sharing choice, kept on #privacy-settings.
+  function marker() {
+    const ready = Boolean(status?.pending),
+      privacy = document.getElementById('privacy-settings');
+    if (privacy) privacy.dataset.updateAvailable = String(ready);
+    const pending = privacy?.dataset.consentPending === 'true';
+    if (dot) dot.hidden = !ready && !pending;
+    const label = ready ? `Settings — Spequi ${status.pending.version} is ready` : pending ? 'Settings — choose a usage preference' : 'Settings';
+    toggle?.setAttribute('aria-label', label);
+    toggle?.setAttribute('title', label);
+  }
+
+  function render(releases) {
+    notes.replaceChildren();
+    releases.forEach((release, index) => {
+      const bullets = release.bullets || [],
+        older = index > 0;
+      const section = document.createElement(older ? 'details' : 'section');
+      section.className = older ? 'update-release update-release-old' : 'update-release';
+      if (releases.length > 1) {
+        const head = document.createElement(older ? 'summary' : 'p');
+        head.className = 'update-release-head';
+        const version = document.createElement('code');
+        version.textContent = release.version;
+        head.append(version);
+        if (release.date) {
+          const when = document.createElement('span');
+          when.textContent = release.date;
+          head.append(when);
+        }
+        if (older) {
+          const count = document.createElement('span');
+          count.className = 'update-release-count';
+          count.textContent = `${bullets.length} ${bullets.length === 1 ? 'change' : 'changes'}`;
+          head.append(count);
+        }
+        section.append(head);
       }
-      if (note) {
-        note.hidden = false;
-        note.textContent = `Update available: ${info.latest} (running ${info.current}). ${info.development ? 'Update your local checkout; published updates do not replace local source.' : 'Run /spequi update in your coding agent when idle.'}`;
+      if (release.summary) {
+        const lead = document.createElement('p');
+        lead.className = 'update-release-summary';
+        lead.textContent = release.summary;
+        section.append(lead);
       }
-      marker();
-    })
-    .catch(() => {});
+      const list = document.createElement('ul');
+      for (const bullet of bullets) {
+        const item = document.createElement('li');
+        item.textContent = bullet;
+        list.append(item);
+      }
+      section.append(list);
+      notes.append(section);
+    });
+    if (!releases.length) {
+      const empty = document.createElement('p');
+      empty.className = 'update-empty';
+      empty.textContent = 'Release notes for this version are not listed in the shipped changelog.';
+      notes.append(empty);
+    }
+  }
+
+  function open(after) {
+    const info = status;
+    if (!info || (after ? !info.activated : !info.pending)) return;
+    eyebrow.textContent = after
+      ? `Updated ${info.activated.from} → ${info.activated.to}`
+      : `New in ${info.pending.version} · not installed yet`;
+    title.textContent = after ? 'What changed in Spequi' : "What's coming in Spequi";
+    sub.textContent = after
+      ? `You are running ${info.activated.to} now.`
+      : `Applies automatically on the next start. You are still on ${info.current}.`;
+    render(after ? info.activated.notes : info.pending.notes);
+    mute.hidden = !after;
+    muteInput.checked = read(MUTE) === 'yes';
+    dialog.showModal();
+  }
+
+  function hideToast() {
+    clearTimeout(toast.hideTimer);
+    toast.classList.remove('visible');
+    toast.hidden = true;
+  }
+  function showToast(applied) {
+    toast.querySelector('[data-update-toast-text]').textContent = `Running ${applied.to} · updated from ${applied.from}`;
+    toast.hidden = false;
+    toast.classList.add('visible');
+    clearTimeout(toast.hideTimer);
+    toast.hideTimer = setTimeout(hideToast, 20000);
+  }
+
+  function apply(info) {
+    status = info;
+    marker();
+    if (pill) {
+      pill.hidden = !info.pending;
+      if (info.pending) {
+        pill.querySelector('[data-update-pill-version]').textContent = info.pending.version;
+        pill.setAttribute('aria-label', `Spequi ${info.pending.version} is ready. Show what changed.`);
+        pill.title = `Spequi ${info.pending.version} applies on the next start`;
+      }
+    }
+    if (note) {
+      if (info.pending) note.textContent = `Spequi ${info.pending.version} is downloaded. It applies the next time this project starts.`;
+      else if (info.development) note.textContent = `Spequi ${info.current}`;
+      else if (info.unavailable) note.textContent = `Spequi ${info.current} · Update check unavailable offline`;
+      else if (info.available) note.textContent = `Downloading Spequi ${info.latest}…`;
+      else note.textContent = `Spequi ${info.current} · Up to date`;
+    }
+    if (info.activated && read(MUTE) !== 'yes' && read(SEEN) !== info.activated.to) {
+      write(SEEN, info.activated.to);
+      showToast(info.activated);
+    }
+  }
+
+  function load(attempts) {
+    void fetch('/api/update-status')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((info) => {
+        if (!info) return;
+        apply(info);
+        if (attempts > 0 && info.available && !info.pending && !info.development) setTimeout(() => load(attempts - 1), 6000);
+      })
+      .catch(() => {});
+  }
+  load(10);
+
+  pill?.addEventListener('click', () => open(false));
+  toast?.querySelector('[data-update-toast-open]')?.addEventListener('click', () => {
+    hideToast();
+    open(true);
+  });
+  toast?.querySelector('[data-update-toast-close]')?.addEventListener('click', hideToast);
+  muteInput?.addEventListener('change', () => write(MUTE, muteInput.checked ? 'yes' : 'no'));
 })();
 
 (() => {

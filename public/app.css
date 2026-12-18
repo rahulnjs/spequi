@@ -2375,6 +2375,206 @@ form.htmx-request button[type='submit'] {
   text-underline-offset: 3px;
   white-space: nowrap;
 }
+.update-pill {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 999px;
+  padding: 4px 9px;
+  min-height: 26px;
+  gap: 5px;
+}
+.update-pill[hidden] {
+  display: none;
+}
+.update-pill svg {
+  width: 12px;
+  height: 12px;
+}
+.update-pill:hover {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
+}
+.update-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(12px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--text);
+  color: var(--surface);
+  padding: 9px 11px 9px 16px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.6;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.18s,
+    transform 0.18s;
+  max-width: calc(100vw - 30px);
+}
+.update-toast[hidden] {
+  display: none;
+}
+.update-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+body:has(#toast.visible) .update-toast {
+  bottom: 76px;
+}
+.update-toast .text-button {
+  color: var(--surface);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 0;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.update-toast-close {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  color: var(--surface);
+  opacity: 0.6;
+}
+.update-toast-close:hover {
+  background: none;
+  opacity: 1;
+}
+.update-toast-close svg {
+  width: 13px;
+  height: 13px;
+}
+dialog.update-dialog {
+  max-width: min(420px, calc(100vw - 32px));
+}
+.update-eyebrow {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+dialog.update-dialog h2 {
+  font-size: 19px;
+  letter-spacing: -0.3px;
+  margin: 5px 0 3px;
+}
+.update-sub {
+  margin: 0 0 14px;
+  font-size: 12px;
+}
+.update-notes {
+  max-height: 320px;
+  overflow: auto;
+}
+.update-release + .update-release {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.update-release-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.update-release-head code {
+  color: var(--text);
+  font-weight: 600;
+}
+.update-release-summary {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.update-release-old summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
+}
+.update-release-old summary::-webkit-details-marker {
+  display: none;
+}
+.update-release-old summary::before {
+  content: '';
+  flex: none;
+  align-self: center;
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.15s;
+}
+.update-release-old[open] summary::before {
+  transform: rotate(90deg);
+}
+.update-release-old[open] summary {
+  margin-bottom: 6px;
+}
+.update-release-old summary:hover {
+  color: var(--text);
+}
+.update-release-count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.update-release ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--text);
+}
+.update-release li {
+  margin: 3px 0;
+}
+.update-empty {
+  margin: 0;
+  font-size: 12px;
+}
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.update-actions .button {
+  margin-left: auto;
+}
+.update-mute {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.update-mute[hidden] {
+  display: none;
+}
+.update-mute input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
 
 .new-change-link {
   margin-bottom: 16px;
