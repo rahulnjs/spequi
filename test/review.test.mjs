@@ -340,7 +340,7 @@ test('comments are grouped across files and current-file filtering keeps drafts 
   assert.equal(document.querySelector('[data-comment-filter="current"]').getAttribute('aria-pressed'), 'true');
   assert.equal(document.getElementById('review-comments-empty').hidden, false);
   assert.match(document.querySelector('[data-comment-empty-title]').textContent, /No comments on this file/);
-  assert.equal(document.querySelector('form[data-spec-update] button').disabled, false);
+  assert.match(document.querySelector('.review-update-hint').textContent, /regenerate this diff/);
   document.querySelector('[data-comment-filter="all"]').click();
   assert.equal(document.getElementById('review-comments-empty').hidden, true);
   assert.ok([...document.querySelectorAll('[data-comment-file-group]')].every(group => !group.hidden));
@@ -438,10 +438,12 @@ test('Save comment posts once without HTMX, updates in place, and preserves the 
 });
 
 test('Update spec submits once without HTMX, retains drafts and exposes retryable failures and agent status', async t => {
-  const { root, job } = await fixture(t);
-  await addComment(root, job.id, { file: 'src/shared.mjs', body: 'Document the default contract.' });
+  // Update spec lives on planning documents; diff comments go with Regenerate instead.
+  const { root } = await fixture(t);
+  const proposal = 'openspec/changes/review/proposal.md';
+  await addComment(root, artifactReviewID('review'), { file: proposal, body: 'Document the default contract.', sourceHash: documentHash(await fs.readFile(path.join(root, proposal), 'utf8')) });
   const viewer = await startServer({ root, port: 0, quiet: true }); t.after(() => viewer.close());
-  const route = `/?change=review&view=preview&job=${job.id}&file=src/shared.mjs&mode=unified`;
+  const route = `/?change=review&doc=${encodeURIComponent(proposal)}&view=rendered`;
   const { document, window } = parseHTML(await (await fetch(viewer.origin + route)).text());
   delete window.htmx; t.after(() => { delete window.htmx; });
   window.HTMLElement.prototype.scrollIntoView = function () {};
@@ -463,7 +465,7 @@ test('Update spec submits once without HTMX, retains drafts and exposes retryabl
   const waitFor = async predicate => { const deadline = Date.now() + 4000; while (!predicate()) { if (Date.now() > deadline) assert.fail(document.getElementById('review-feedback')?.textContent || 'Update did not finish'); await new Promise(resolve => setTimeout(resolve, 10)); } };
   const refresh = async (url = route) => { const next = parseHTML(await (await fetch(viewer.origin + url)).text()).document.getElementById('workspace'); document.getElementById('workspace').replaceWith(next); document.dispatchEvent(new window.Event('htmx:afterSwap')); };
   assert.equal(form().hasAttribute('hx-post'), false);
-  document.querySelector('[data-comment-file]').click();
+  document.querySelector('[data-general-document-comment]').click();
   document.getElementById('review-comment-body').value = 'Keep my unfinished note.';
   document.getElementById('review-comment-body').dispatchEvent(new window.Event('input', { bubbles: true }));
   for (const mode of ['network', 'session', 'identity']) {
@@ -474,7 +476,6 @@ test('Update spec submits once without HTMX, retains drafts and exposes retryabl
     assert.equal((await listJobs(root)).filter(item => item.action === 'update-specs').length, 0);
   }
   failure = ''; hold = true; const before = requests.length;
-  document.querySelector('.diff-code-scroll').scrollTop = 170;
   submit(); submit(); assert.equal(requests.length, before + 1);
   assert.equal(form().getAttribute('aria-busy'), 'true');
   await refresh(); submit(); assert.equal(requests.length, before + 1, 'refresh cannot enable a second update');
@@ -554,7 +555,7 @@ test('planning notes join only their own change and selected preview exports, wi
   const viewer=await startServer({root,port:0,quiet:true});t.after(()=>viewer.close());
   const page=parseHTML(await(await fetch(viewer.origin+`/?change=review&doc=${encodeURIComponent(file)}&view=rendered`)).text()).document;
   assert.equal(page.getElementById('review-comment-form').dataset.preview,review);
-  assert.equal(page.querySelector('[data-spec-update]').dataset.preview,job.id);
+  assert.equal(page.querySelector('[data-spec-update]').dataset.preview,review);
   assert.equal(page.querySelectorAll('.review-comment').length,2);
   await enqueue(root,{action:'preview',change:'review'});
   const second=await claimNext(root,'Another implementation');

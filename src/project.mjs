@@ -161,9 +161,10 @@ async function installHooks(root) {
   const results = {};
   // Claude Code and Codex read the timeout in seconds, GigaCode in milliseconds.
   // GigaCode: pre-approve Spequi commands and keep sessions out of plan mode.
-  for (const [file, timeout, approved = [], tools] of [
+  // GigaCode also reports tool steps, so a running preview names the file being edited.
+  for (const [file, timeout, approved = [], tools, activity] of [
     ['.claude/settings.local.json', 300],
-    ['.gigacode/settings.json', 300000, gigacodeAllow, { approvalMode: 'auto-edit' }],
+    ['.gigacode/settings.json', 300000, gigacodeAllow, { approvalMode: 'auto-edit' }, 5000],
     ['.codex/hooks.json', 300],
   ]) {
     const target = path.join(root, file);
@@ -180,6 +181,12 @@ async function installHooks(root) {
       continue;
     }
     const entries = { PermissionRequest: { hooks: [{ type: 'command', command, timeout }] } };
+    if (activity)
+      for (const [event, phase] of [
+        ['PreToolUse', 'pre'],
+        ['PostToolUse', 'post'],
+      ])
+        entries[event] = { matcher: '*', hooks: [{ type: 'command', command: `${command} activity ${phase}`, timeout: activity, async: true }] };
     if (
       !settings ||
       typeof settings !== 'object' ||

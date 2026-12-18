@@ -161,8 +161,7 @@ export async function livePreviewFile(root, id) {
   const dir = basePath(root, id),
     manifest = await readJSON(path.join(dir, 'manifest.json'));
   if (!manifest) return null;
-  // Bounded scan: the card is refreshed on every agent log line.
-  const names = Object.keys(manifest).filter(implementationPath).slice(0, 1200);
+  const names = Object.keys(manifest).filter(implementationPath);
   const changed = [];
   for (let index = 0; index < names.length && changed.length < 60; index += 96) {
     const stats = await Promise.all(
@@ -190,6 +189,82 @@ export async function livePreviewFile(root, id) {
   ]);
   if (!after || after.includes(0) || before?.includes(0)) return summary;
   return { ...summary, created: !before, before: before?.toString('utf8') || '', after: after.toString('utf8') };
+}
+// Tool steps the attached agent reports while generating, for the waiting card.
+const activityVerbs = (tool) => {
+  const name = String(tool || '').toLowerCase();
+  if (!name || /todo|memory|web|fetch|shell|bash|terminal|command|skill|plan/.test(name)) return null;
+  if (/^(read|view|open)/.test(name)) return 'Reading';
+  if (/grep|glob|search|find/.test(name)) return 'Searching';
+  if (/edit|write|patch|replace|create/.test(name)) return 'Editing';
+  return null;
+};
+const privatePath = /^(?:openspec|node_modules)(?:\/|$)|^\./i;
+function activityTarget(root, id, raw) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0')) return '';
+  const value = raw.trim().replace(/\\/g, '/');
+  const lower = value.toLowerCase();
+  const work = `${basePath(root, id)}/work`.replace(/\\/g, '/');
+  const project = `${root}`.replace(/\\/g, '/');
+  const relative = `.spequi/previews/${safeID(id)}/work/`;
+  let file = null;
+  if (lower === work.toLowerCase()) file = '';
+  else if (lower.startsWith(`${work.toLowerCase()}/`)) file = value.slice(work.length + 1);
+  else if (lower === project.toLowerCase()) file = '';
+  else if (lower.startsWith(`${project.toLowerCase()}/`)) {
+    file = value.slice(project.length + 1);
+    if (file.toLowerCase().startsWith(relative)) file = file.slice(relative.length);
+    else if (privatePath.test(file)) return null;
+  } else if (/^[a-z]:\//i.test(value) || value.startsWith('//') || value.startsWith('/')) return null;
+  else {
+    file = value;
+    if (file.toLowerCase().startsWith(relative)) file = file.slice(relative.length);
+  }
+  const parts = file.split('/');
+  if (parts.includes('..')) return null;
+  file = path.posix.normalize(parts.filter((part) => part && part !== '.').join('/') || '.');
+  if (file === '.' || file === './') return '';
+  if (file.startsWith('../')) return null;
+  return privatePath.test(file) ? null : file;
+}
+export async function readPreviewActivity(root, id) {
+  const saved = await readJSON(path.join(basePath(root, id), 'activity.json'), { steps: [] }).catch(() => null);
+  const steps = Array.isArray(saved?.steps) ? saved.steps : [];
+  return steps
+    .filter((step) => step && typeof step.verb === 'string' && Number.isFinite(step.at))
+    .map((step) => ({
+      at: step.at,
+      verb: step.verb,
+      target: typeof step.target === 'string' ? step.target : '',
+      done: Boolean(step.done),
+      ...(Number.isFinite(step.endedAt) ? { endedAt: step.endedAt } : {}),
+    }));
+}
+export async function recordPreviewActivity(root, id, payload = {}) {
+  const verb = activityVerbs(payload.tool);
+  if (!verb) return false;
+  const target = activityTarget(root, id, payload.path);
+  if (target === null || (!target && verb !== 'Searching')) return false;
+  const at = Date.now(),
+    done = payload.phase === 'end';
+  const file = path.join(basePath(root, id), 'activity.json');
+  return withLock(
+    runtime(root, `preview-activity-${safeID(id)}.lock`),
+    async () => {
+      const saved = await readJSON(file, { steps: [] }).catch(() => ({ steps: [] }));
+      const steps = Array.isArray(saved?.steps)
+        ? saved.steps.filter((step) => step && typeof step.verb === 'string' && Number.isFinite(step.at))
+        : [];
+      if (done) {
+        const index = steps.findLastIndex((step) => !step.done && step.verb === verb && step.target === target && at - step.at < 600000);
+        if (index >= 0) steps[index] = { ...steps[index], done: true, endedAt: at };
+        else steps.push({ at, verb, target, done: true, endedAt: at });
+      } else steps.push({ at, verb, target, done: false });
+      await writeJSON(file, { steps: steps.slice(-40) });
+      return true;
+    },
+    { waitMs: 1000 },
+  ).catch(() => false);
 }
 export async function previewContents(root, id, file) {
   const result = await previewResult(root, id);

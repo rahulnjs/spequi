@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { readJSON, writeJSON, within, safeID, withLock } from './files.mjs';
 import { previewContents } from './previews.mjs';
 import { inventory, readArtifact } from './specs.mjs';
-import { feedbackMarkdown, planningEvidence } from './feedback.mjs';
+import { feedbackMarkdown, diffFeedbackMarkdown, planningEvidence } from './feedback.mjs';
 export { feedbackMarkdown } from './feedback.mjs';
 export const artifactReviewID = (change) => `change-${createHash('sha256').update(change).digest('hex')}`;
 export const documentHash = (source) => createHash('sha256').update(source).digest('hex');
@@ -241,5 +241,68 @@ export async function feedbackExport(root, preview, id) {
   for (const image of record.images || [])
     if ((await readReviewImage(root, image.scope, image.id)).hash !== image.hash)
       throw new Error('An exported attachment changed; create a new feedback snapshot');
+  return { ...record, file, document };
+}
+
+const diffImagePath = /^\.spequi\/reviews\/[^/]+\/images\/[a-f0-9-]+\.[a-z0-9]{1,12}$/;
+const diffImageScope = (file) => /^\.spequi\/reviews\/([^/]+)\/images\/[^/]+$/.exec(file)?.[1];
+
+export async function exportDiffFeedback(root, preview) {
+  const scope = await reviewScope(root, preview);
+  if (scope.kind !== 'preview') throw new Error('Select an implementation preview to regenerate');
+  return withLock(await location(root, preview, 'review.lock'), async () => {
+    const comments = await listComments(root, preview);
+    if (!comments.length) throw new Error('Add at least one review comment before regenerating the diff');
+    const images = [
+      ...new Map(
+        comments.flatMap((comment) =>
+          (comment.images || []).map((image) => [
+            image.file,
+            { scope: diffImageScope(image.file) || preview, id: image.id, hash: image.hash, file: image.file },
+          ]),
+        ),
+      ).values(),
+    ];
+    for (const image of images) {
+      if (!diffImagePath.test(image.file || '')) throw new Error('An attachment path is invalid');
+      if ((await readReviewImage(root, image.scope, image.id)).hash !== image.hash)
+        throw new Error('An attachment changed; review it before regenerating the diff');
+    }
+    const id = randomUUID(),
+      exportedAt = new Date().toISOString();
+    const relative = `.spequi/reviews/${preview}/diff-feedback-${id}.md`;
+    const document = diffFeedbackMarkdown({ ...scope, exportId: id, exportFile: relative }, comments, exportedAt);
+    await fs.writeFile(await within(root, relative), document, { flag: 'wx', mode: 0o600 });
+    const record = {
+      id,
+      preview,
+      change: scope.job.change,
+      file: relative,
+      exportedAt,
+      count: comments.length,
+      images,
+      hash: createHash('sha256').update(document).digest('hex'),
+    };
+    await writeJSON(await location(root, preview, `diff-export-${id}.json`), record);
+    return record;
+  });
+}
+
+export async function diffFeedbackExport(root, preview, id) {
+  const scope = await reviewScope(root, preview);
+  if (scope.kind !== 'preview') throw new Error('Select an implementation preview to regenerate');
+  safeID(id);
+  const record = await readJSON(await within(root, `.spequi/reviews/${safeID(preview)}/diff-export-${id}.json`));
+  if (!record || record.preview !== preview || record.id !== id || record.change !== scope.job.change)
+    throw new Error('Diff feedback snapshot not found');
+  const file = `.spequi/reviews/${preview}/diff-feedback-${id}.md`;
+  const document = await fs.readFile(await within(root, file), 'utf8');
+  if (record.hash !== createHash('sha256').update(document).digest('hex'))
+    throw new Error('Diff feedback changed after export; regenerate the diff again');
+  for (const image of record.images || []) {
+    if (!diffImagePath.test(image.file || '')) throw new Error('An attachment path is invalid');
+    if ((await readReviewImage(root, image.scope, image.id)).hash !== image.hash)
+      throw new Error('An attachment changed; regenerate the diff again');
+  }
   return { ...record, file, document };
 }

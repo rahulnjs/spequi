@@ -209,7 +209,7 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
   const updateBlocked = Boolean(pendingUpdate) || selected.archived;
   const unsent = planningNotes.filter((note) => !isSent(note)).length;
   const updateForm = unsent
-    ? `<form id="studio-update-spec" class="studio-update" method="post" action="/api/reviews/${e(reviewScope)}/update-specs" data-spec-update data-preview="${e(reviewScope)}" data-change="${e(selected.id)}" data-count="${unsent}" data-pending-status="${e(pendingUpdate?.status || '')}" data-blocked="${updateBlocked}"><button type="submit" class="button primary" title="Send every review comment to your agent in one revision" ${updateBlocked ? 'disabled' : ''}>${icon('spark')}<span data-update-label>Update spec · ${unsent}</span></button></form>`
+    ? `<form id="studio-update-spec" class="studio-update" method="post" action="/api/reviews/${e(reviewScope)}/update-specs" data-spec-update data-preview="${e(reviewScope)}" data-change="${e(selected.id)}" data-count="${unsent}" data-pending-status="${e(pendingUpdate?.status || '')}" data-blocked="${updateBlocked}"><button type="submit" class="button primary" title="Send every review comment to your agent in one revision" ${updateBlocked ? 'disabled' : ''}><span data-update-label>Update spec · ${unsent}</span></button></form>`
     : '';
   const noteLocation = (note) =>
     note.side === 'file' ? 'Document note' : `L${note.start}${note.end !== note.start ? `–${note.end}` : ''}`;

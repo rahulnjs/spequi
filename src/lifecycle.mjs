@@ -4,6 +4,7 @@ import { inventory, readArtifact, jobMatchesChange } from './specs.mjs';
 import { localReadiness, openspecJSON } from './openspec-cli.mjs';
 import { listJobs, enqueue, pendingStatuses } from './jobs.mjs';
 import { previewResult } from './previews.mjs';
+import { listComments } from './review-store.mjs';
 import { runtime, readJSON, writeJSON, within, withLock } from './files.mjs';
 import { submitDraft, finishDrafts, isPlanningDraft } from './drafts.mjs';
 import { planPushed } from './plan-git.mjs';
@@ -41,7 +42,7 @@ async function fingerprint(root, selected) {
   return hash(JSON.stringify(files));
 }
 
-export function lifecycleActions({ selected, readiness, error, pending, preview, result, previewStale }) {
+export function lifecycleActions({ selected, readiness, error, pending, preview, result, previewStale, previewCommented = false }) {
   const actions = {};
   const add = (action, label, reason = '') => {
     actions[action] = { action, label, enabled: !reason, reason };
@@ -91,13 +92,15 @@ export function lifecycleActions({ selected, readiness, error, pending, preview,
         ? 'No proposed file changes to apply.'
         : result.applied
           ? 'This preview was already applied.'
-          : previewStale
-            ? 'The spec changed. Generate a fresh code preview before applying.'
-            : result.unsupported.length
-              ? 'The preview contains unsupported files.'
-              : pending
-                ? 'Finish the current workflow first.'
-                : '',
+          : previewCommented
+            ? 'This diff has review comments. Regenerate with comments before applying.'
+            : previewStale
+              ? 'The spec changed. Generate a fresh code preview before applying.'
+              : result.unsupported.length
+                ? 'The preview contains unsupported files.'
+                : pending
+                  ? 'Finish the current workflow first.'
+                  : '',
   );
   add(
     'verify',
@@ -167,8 +170,21 @@ export async function lifecycleState(root, change = '', { jobs, selected, getRea
     }
   }
   const previewStale = await previewPlanChanged(root, selected, preview, result);
+  const previewCommented = preview && result && !result.applied ? (await listComments(root, preview.id)).length > 0 : false;
   const building = await isPlanningDraft(root, selected);
-  const state = { selected, readiness, error, jobs: relevant, pending, preview, result, validation, previewStale, building };
+  const state = {
+    selected,
+    readiness,
+    error,
+    jobs: relevant,
+    pending,
+    preview,
+    result,
+    validation,
+    previewStale,
+    previewCommented,
+    building,
+  };
   const actions = lifecycleActions(state);
   if (building)
     for (const action of ['preview', 'apply', 'validate', 'verify', 'sync-specs', 'archive', 'archive-override'])

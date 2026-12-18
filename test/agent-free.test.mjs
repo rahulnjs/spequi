@@ -199,6 +199,10 @@ test('HTTP tools enforce session boundaries and complete analysis/model/review/a
   assert.deepEqual([...document.querySelectorAll('.changed-files-nav [data-file-path]')].map(node => node.dataset.filePath), ['src/auth.mjs']);
   assert.equal((await fetch(`${viewer.origin}/api/previews/${generated.job.id}/patch`)).status, 200);
   const comment = await post(`/api/reviews/${generated.job.id}/comments`, { file: 'src/auth.mjs', body: 'Review this model proposal.' }); assert.equal(comment.status, 201);
+  // A commented diff must be regenerated before it can be applied.
+  assert.equal((await post(`/api/previews/${generated.job.id}/apply`, {})).status, 400);
+  const { comment: saved } = await comment.json();
+  assert.equal((await post(`/api/reviews/${generated.job.id}/comments/${saved.id}/delete`, {})).status, 200);
   const applied = await post(`/api/previews/${generated.job.id}/apply`, {}); assert.equal(applied.status, 200);
   assert.equal(await fs.readFile(path.join(root, 'src/auth.mjs'), 'utf8'), 'export function resetPassword() { return true; }\n');
   assert.equal((await (await fetch(viewer.origin + '/api/agent-status')).json()).connected, false);

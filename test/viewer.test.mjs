@@ -239,7 +239,7 @@ test('file diff generation displays progress and routes questions directly to im
   assert.equal(parseHTML(queued).document.querySelector('.diff-empty-actions a'), null);
   const job = await claimNext(root, 'Fixture agent');
   const running = await (await fetch(viewer.origin + '/?view=preview')).text();
-  assert.match(running, /Your agent is generating the file diff/);
+  assert.match(running, /Generating the file diff/);
   const { askJob } = await import('../src/job-dialogue.mjs');
   await askJob(root, job.id, job.claimToken, { message: 'Which behavior should change?' });
   const waiting = parseHTML(await (await fetch(viewer.origin + '/?view=preview')).text()).document;

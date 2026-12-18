@@ -1,6 +1,6 @@
 import { escape as e, markdown, changeState, jobMatchesChange } from './specs.mjs';
 import path from 'node:path';
-import { previewResult, livePreviewFile } from './previews.mjs';
+import { previewResult, livePreviewFile, readPreviewActivity } from './previews.mjs';
 import { renderFileDiff } from './diff-view.mjs';
 import { buildDiffRows } from './diffs.mjs';
 import { listComments } from './review-store.mjs';
@@ -107,32 +107,126 @@ function liveRows(before, after) {
   };
 }
 
-const ghostWidths = [46, 68, 32, 58, 40, 72, 26, 54, 38, 64, 30, 50, 44];
-const ghostRows = ghostWidths
-  .map(
-    (width) =>
-      `<div class="diff-row ghost"><span class="line-number"></span><code><span class="ghost-line" style="width:${width}%"></span></code></div>`,
-  )
-  .join('');
+const openspecArtifactLog = (message) =>
+  /(^|[\s(`'"])(?:openspec[\\/]|(?:proposal|design|tasks|spec)\.md\b|\.openspec\.yaml)/i.test(String(message || ''));
+const staleAfter = 45000;
+const stepClock = (at, started) => {
+  const seconds = Math.max(0, Math.floor((Number(at) - started) / 1000));
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+};
+const generationRail = (icon, phase, ageLabel) => {
+  const items = [
+    ['copy', 'Copying project', 'Copy ready'],
+    ['explore', 'Exploring', 'Exploring'],
+    ['edit', 'Editing', 'Editing'],
+    ['ready', 'Diff ready', 'Diff ready'],
+  ];
+  const order = Math.max(
+    0,
+    items.findIndex((item) => item[0] === phase),
+  );
+  return `<div class="steps">${items.map((item, index) => `${index ? '<span class="step-arrow" aria-hidden="true">›</span>' : ''}${index === order ? `<span class="step now">${item[1]}</span>` : index < order ? `<span class="step done">${icon('check')}${item[2]}</span>` : `<span class="step">${item[2]}</span>`}`).join('')}${ageLabel ? `<span class="step-age">${e(ageLabel)}</span>` : ''}</div>`;
+};
 
-function liveGeneration({ title, description, elapsed, live, pending, icon }) {
+function liveGeneration({ title, description, elapsed, live, activity = [], pending, icon }) {
   const window = live ? liveRows(live.before, live.after) : null;
-  const status = { queued: 'Queued', running: 'Working', 'awaiting-input': 'Answer needed' }[pending.status] || pending.status;
-  const activity = window
-    ? live.created
-      ? `Creating ${path.basename(live.file)}`
-      : `Editing ${path.basename(live.file)} · writing lines ${window.from}–${window.to}`
-    : pending.logs?.slice(-1)[0]?.message ||
-      (pending.status === 'running' ? 'Working in a separate copy of the project.' : 'Your request is queued.');
+  const started = Date.parse(pending.createdAt) || Date.now();
+  const running = pending.status === 'running';
+  const steps = activity.filter((step) => step && typeof step.verb === 'string' && Number.isFinite(step.at));
+  const logs = (pending.logs || []).filter((entry) => entry && typeof entry.message === 'string' && !openspecArtifactLog(entry.message));
+  const rows = (steps.length ? steps : logs)
+    .slice(-9)
+    .map((step) =>
+      step.verb
+        ? { at: step.at, verb: step.verb, target: step.target || '' }
+        : { at: Number.isFinite(Date.parse(step.at)) ? Date.parse(step.at) : started, verb: '', target: step.message },
+    );
+  const lastStep = steps.at(-1),
+    lastLog = logs.at(-1);
+  const lastActivity = Math.max(
+    started,
+    lastStep ? (Number.isFinite(lastStep.endedAt) ? lastStep.endedAt : lastStep.at) : 0,
+    Date.parse(lastLog?.at || '') || 0,
+  );
+  const age = Math.max(0, Date.now() - lastActivity);
+  const stale = running && age >= staleAfter;
+  const status = stale
+    ? 'Still working'
+    : { queued: 'Queued', running: 'Working', 'awaiting-input': 'Answer needed' }[pending.status] || pending.status;
+  if (running && !pending.origin) {
+    title = 'Generating the file diff';
+    description = window
+      ? 'Your agent is writing files in a separate copy. The diff updates as it goes.'
+      : stale
+        ? 'Your agent is still working in a separate copy. The diff appears here as soon as a file is written.'
+        : 'Your agent is reading the plan and source files in a separate copy. The diff appears as soon as a file is written.';
+  }
+  let statusActivity;
+  if (stale) statusActivity = 'Long commands may stay quiet';
+  else if (window)
+    statusActivity = `${live.created ? 'Creating' : 'Editing'} ${path.basename(live.file)} · ${live.count} ${live.count === 1 ? 'file' : 'files'}`;
+  else if (lastStep) statusActivity = `${lastStep.verb}${lastStep.target ? ` ${lastStep.target}` : ''}`;
+  else statusActivity = lastLog?.message || (running ? 'Working in a separate copy of the project.' : 'Your request is queued.');
   const head = window
     ? `<span class="file-state ${live.created ? 'added' : 'modified'}">${live.created ? 'A' : 'M'}</span><code>${e(live.file)}</code><span class="filecard-count">${live.count} ${live.count === 1 ? 'file' : 'files'}</span>`
-    : '<code class="filecard-placeholder">No file yet</code>';
-  return `<div class="gen"><div class="gen-hero">${icon('git')}<h1>${title}</h1><p>${description}</p></div><div class="gen-status"><span class="live-dot${pending.status === 'running' ? ' on' : ''}" aria-hidden="true"></span><strong>${e(status)}</strong><span class="sep" aria-hidden="true"></span><span class="activity${pending.status === 'running' ? ' working-text' : ''}">${e(activity)}</span>${elapsed}</div><section class="filecard"><header class="filecard-head">${head}</header><pre class="filecard-diff">${window?.rows || ghostRows}</pre><footer class="filecard-foot">Live diff of the file your agent is editing. The complete file diff appears here when generation finishes.</footer></section><div id="preview-feedback" role="status" aria-live="polite"></div></div>`;
+    : '';
+  const card = window
+    ? `<section class="filecard"><header class="filecard-head">${head}</header><pre class="filecard-diff">${window.rows || '<div class="diff-row context"><span class="line-number"></span><code>Full diff appears when generation finishes.</code></div>'}</pre><footer class="filecard-foot">${icon('git')}Live diff while the agent writes · updates every few seconds</footer></section>`
+    : `<section class="filecard">${generationRail(icon, pending.status === 'queued' ? 'copy' : 'explore', pending.status === 'queued' ? '' : `step ${elapsedLabel(age)} ago`)}<div class="feed">${rows.length ? rows.map((row, index) => `<div class="feed-row${running && !stale && index === rows.length - 1 ? ' now' : ''}"><span class="t">${stepClock(row.at, started)}</span>${row.verb ? `<span class="verb">${e(row.verb)}</span>` : ''}<span class="target">${e(row.target)}</span></div>`).join('') : `<div class="feed-row"><span class="target">${running ? 'Working in a separate copy of the project.' : 'Waiting for your agent to pick up the request.'}</span></div>`}</div></section>`;
+  return `<div class="gen"><div class="gen-hero">${icon('git')}<h1>${e(title)}</h1><p>${e(description)}</p></div><div class="gen-status${stale ? ' stale' : ''}"><span class="live-dot${running && !stale ? ' on' : ''}" aria-hidden="true"></span><strong>${e(status)}</strong><span class="sep" aria-hidden="true"></span><span class="activity${running && !stale ? ' working-text' : ''}">${e(statusActivity)}</span>${elapsed}</div>${card}<div id="preview-feedback" role="status" aria-live="polite"></div></div>`;
 }
 
-function generateForm(selected, pending, icon, label = 'Generate file diff') {
+function generateForm(selected, pending, icon, label = 'Generate file diff', options = {}) {
   if (!selected || selected.archived) return '';
-  return `<form id="generate-diff-form" class="generate-diff-form" data-lifecycle-form action="/api/jobs" method="post"><input type="hidden" name="action" value="preview"><input type="hidden" name="change" value="${e(selected.id)}"><button type="submit" class="button primary" id="generate-file-diff" ${pending ? 'disabled' : ''}>${icon('spark')}${pending ? 'Generating diff…' : label}</button><div data-lifecycle-feedback role="status" aria-live="polite"></div></form>`;
+  const {
+    sourcePreview = '',
+    confirm = null,
+    formId = 'generate-diff-form',
+    formClass = 'generate-diff-form',
+    buttonId = 'generate-file-diff',
+    buttonClass = 'button primary',
+    buttonRole = '',
+    buttonHtml = '',
+  } = options;
+  const confirmAttrs = confirm
+    ? ` data-regenerate-confirm ${Object.entries(confirm)
+        .map(([name, value]) => `data-regenerate-${name}="${e(typeof value === 'string' ? value : JSON.stringify(value))}"`)
+        .join(' ')}`
+    : '';
+  const source = sourcePreview ? `<input type="hidden" name="sourcePreview" value="${e(sourcePreview)}">` : '';
+  const submit = pending ? 'Generating diff…' : buttonHtml || e(label);
+  return `<form${formId ? ` id="${formId}"` : ''} class="${formClass}" data-lifecycle-form action="/api/jobs" method="post"${confirmAttrs}><input type="hidden" name="action" value="preview"><input type="hidden" name="change" value="${e(selected.id)}">${source}<button type="submit" class="${buttonClass}"${buttonId ? ` id="${buttonId}"` : ''}${buttonRole ? ` role="${buttonRole}"` : ''} ${pending ? 'disabled' : ''}>${submit}</button><div data-lifecycle-feedback role="status" aria-live="polite"></div></form>`;
+}
+
+const commentCard = (comment) => ({
+  label: `${comment.file} · ${comment.side === 'file' ? 'File note' : `${comment.side === 'current' ? 'Current' : comment.side === 'proposed' ? 'Proposed' : 'Document'} L${comment.start}${comment.end !== comment.start ? `–${comment.end}` : ''}`}`,
+  body: comment.body,
+});
+const commentLocation = (comment) =>
+  comment.side === 'file'
+    ? `${comment.file} · file note`
+    : `${comment.file} L${comment.start}${comment.end !== comment.start ? `–${comment.end}` : ''}`;
+
+function regenerateMenu(selected, icon, { count, generated }) {
+  if (!selected || selected.archived) return '';
+  const confirm = {
+    title: 'Regenerate this diff?',
+    copy: 'The spec hasn’t changed since this preview was generated. Your agent will implement the same spec again in a separate copy.',
+    state: 'Spec unchanged',
+    meta: `${count} changed files in the current preview${generated ? ` · generated ${generated}` : ''}`,
+    note: 'You’ll see the standard diff generation view while the new diff runs. Nothing is written to your project until you apply it.',
+    action: 'Regenerate diff',
+  };
+  const form = generateForm(selected, false, icon, 'Regenerate diff', {
+    formId: '',
+    formClass: 'preview-more-item',
+    buttonId: 'regenerate-diff-menu',
+    buttonClass: 'preview-more-item-button',
+    buttonRole: 'menuitem',
+    buttonHtml: '<strong>Regenerate diff</strong><small>Spec unchanged · ask your agent for a fresh implementation</small>',
+    confirm,
+  });
+  return `<div class="preview-more-wrap"><button type="button" class="button preview-more-toggle" data-preview-more aria-label="More actions" aria-haspopup="menu" aria-expanded="false">${icon('more')}</button><div class="preview-more-menu" role="menu" hidden>${form}</div></div>`;
 }
 
 function versionForm({ params, selected, context }, compact = false) {
@@ -204,8 +298,11 @@ export async function renderPreview({ root, params, selected, agent, context, co
       : '';
     // Every requested diff renders here, with the agent's live file once it writes one.
     if (pending) {
-      const live = pending.status === 'running' ? await livePreviewFile(root, pending.id) : null;
-      return liveGeneration({ title, description, elapsed, live, pending, icon }) + pendingQuestion;
+      const [live, activity] =
+        pending.status === 'running'
+          ? await Promise.all([livePreviewFile(root, pending.id), readPreviewActivity(root, pending.id)])
+          : [null, []];
+      return liveGeneration({ title, description, elapsed, live, activity, pending, icon }) + pendingQuestion;
     }
     const attach =
       !agent.connected && selected && !selected.archived
@@ -232,28 +329,48 @@ export async function renderPreview({ root, params, selected, agent, context, co
           ? 'The proposed content matches the saved baseline. Review the result or generate another preview.'
           : 'The agent completed without modifying eligible text files. Review its result or generate another preview.',
       );
+  const diffComments = context.comments || [];
+  const commented = diffComments.length > 0 && !result.applied;
   const stale = selected ? await previewPlanChanged(root, selected, job, result) : false;
-  const blocked = selected?.archived || stale || context.workflowPending;
+  const blocked = selected?.archived || stale || commented || context.workflowPending;
   const reason = selected?.archived
     ? 'This change is archived.'
-    : stale
-      ? 'The spec changed. Generate a fresh file diff before applying.'
-      : context.workflowPending
-        ? 'Wait for the current request to finish before applying.'
-        : '';
+    : commented
+      ? 'This diff has review comments. Regenerate with comments before applying.'
+      : stale
+        ? 'The spec changed. Generate a fresh file diff before applying.'
+        : context.workflowPending
+          ? 'Wait for the current request to finish before applying.'
+          : '';
   const staleDiff = stale && !selected?.archived;
+  const commentedDiff = commented && !selected?.archived;
   const generated = agoLabel(job.completedAt || job.updatedAt);
   // A stale diff says it in one line instead of offering an action that cannot run.
   const staleStrip = `<div class="stale-diff-strip"><span class="stale-diff-mark" aria-hidden="true">!</span><div class="stale-diff-copy"><strong>This diff is out of date</strong><p>The spec changed after these changes were generated. Regenerate before applying anything.</p></div><p class="stale-diff-meta"><strong>${result.changes.length}</strong> changed files <span class="diff-add">+${additions}</span> <span class="diff-remove">−${deletions}</span>${generated ? ` · generated ${e(generated)}` : ''}</p>${generateForm(selected, pending, icon, 'Regenerate diff')}<div id="preview-feedback" role="status" aria-live="polite"></div><div id="apply-feedback" role="status"></div></div>`;
+  const commentCount = diffComments.length;
+  const moreComments = commentCount > 1 ? commentCount - 1 : 0;
+  const commentConfirm = {
+    title: commentCount === 1 ? 'Regenerate with this comment?' : 'Regenerate with these comments?',
+    copy: stale
+      ? `The spec changed. Your agent will implement the current spec again in a separate copy, addressing your diff ${commentCount === 1 ? 'comment' : 'comments'}.`
+      : `The spec hasn’t changed. Your agent will implement it again in a separate copy, this time addressing your diff ${commentCount === 1 ? 'comment' : 'comments'}.`,
+    state: `${stale ? 'Spec changed' : 'Spec unchanged'} · ${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`,
+    meta: `${diffComments[0] ? `${commentLocation(diffComments[0])}${moreComments ? ` + ${moreComments} more` : ''} · ` : ''}current preview has ${result.changes.length} changed files`,
+    note: 'You’ll see the standard diff generation view while the new diff runs. Nothing is written to your project until you apply it.',
+    action: 'Regenerate diff',
+    comments: diffComments.slice(0, 3).map(commentCard),
+  };
+  const commentStrip = `<div class="stale-diff-strip"><span class="stale-diff-mark" aria-hidden="true">!</span><div class="stale-diff-copy"><strong>This diff has review comments</strong><p>${stale ? 'The spec changed and this diff has review comments. Regenerate to address both before applying anything.' : 'Your agent needs to address them in a fresh diff. Regenerate before applying anything.'}</p></div><p class="stale-diff-meta"><strong>${result.changes.length}</strong> changed files <span class="diff-add">+${additions}</span> <span class="diff-remove">−${deletions}</span></p>${generateForm(selected, pending, icon, `Regenerate with comments · ${commentCount}`, { sourcePreview: job.id, confirm: commentConfirm })}<div id="preview-feedback" role="status" aria-live="polite"></div><div id="apply-feedback" role="status"></div></div>`;
+  const blockedStrip = commentedDiff ? commentStrip : staleDiff ? staleStrip : '';
   const lastFailure =
     failure && failure.createdAt > job.createdAt
       ? `<p class="error-message">The latest diff request failed: ${e(failure.result || 'Check your coding session and retry.')}</p>`
       : '';
-  const provenance = staleDiff
-    ? staleStrip
-    : `<div class="source-preview-status guided-file-actions"><span><strong>${job.origin === 'model' ? `Model proposal · ${e(job.model)}` : job.origin ? 'Imported patch' : result.applied ? 'Code changes applied' : 'Review your code changes'}</strong><small>${e(job.validation?.message || `${result.changes.length} changed files · ${result.applied ? 'Saved in your project' : 'Your project has not changed'}${result.taskUpdates?.length ? ' · Includes task completion updates' : ''}`)}</small></span><div class="preview-followup">${result.applied ? link('Continue', { change: selected?.id, view: 'workflow' }, 'button') : ''}${job.origin ? `<a class="button" href="/api/previews/${job.id}/patch" download="${e(job.change)}.patch">${icon('download')}Export patch</a>` : ''}${generateForm(selected, pending, icon, 'Regenerate diff')}${applyForm(job, result, icon, blocked)}</div>${reason ? `<p class="preview-blocker">${e(reason)}</p>` : ''}</div>`;
+  const provenance =
+    blockedStrip ||
+    `<div class="source-preview-status guided-file-actions"><span><strong>${job.origin === 'model' ? `Model proposal · ${e(job.model)}` : job.origin ? 'Imported patch' : result.applied ? 'Code changes applied' : 'Review your code changes'}</strong><small>${e(job.validation?.message || `${result.changes.length} changed files · ${result.applied ? 'Saved in your project' : 'Your project has not changed'}${result.taskUpdates?.length ? ' · Includes task completion updates' : ''}`)}</small></span><div class="preview-followup">${result.applied ? link('Continue', { change: selected?.id, view: 'workflow' }, 'button') : ''}${applyForm(job, result, icon, blocked)}${regenerateMenu(selected, icon, { count: result.changes.length, generated })}</div>${reason ? `<p class="preview-blocker">${e(reason)}</p>` : ''}</div>`;
 
   if (compact)
-    return `${provenance}<div class="compact-review-feedback">${lastFailure}${pendingQuestion}${staleDiff ? '' : '<div id="preview-feedback" role="status" aria-live="polite"></div><div id="apply-feedback" role="status"></div>'}${pending ? '<p class="muted diff-pending-note">A new diff is being generated. This completed preview stays available while you wait.</p>' : ''}${result.unsupported.length ? `<p class="error-message">Unsupported binary or oversized changes: ${e(result.unsupported.join(', '))}. Apply is disabled.</p>` : ''}</div><section class="diff-panel">${fileDiff || noChanges}</section>${tools}`;
-  return `${staleDiff ? staleStrip : `<div class="review-intro file-review-intro"><div class="file-review-title"><h2>File review ${badge(result.applied ? 'Applied' : 'Ready for review', 'success')}</h2>${versions}</div><div class="preview-actions"><span><strong>${result.changes.length}</strong> changed files <span class="diff-add">+${additions}</span> <span class="diff-remove">−${deletions}</span></span><a class="button" href="/api/previews/${job.id}/patch" download="${e(job.change || 'preview')}.patch">${icon('download')} Export patch</a>${generateForm(selected, pending, icon, 'Regenerate diff')}${applyForm(job, result, icon, selected?.archived)}</div><div id="preview-feedback" role="status" aria-live="polite"></div><div id="apply-feedback" role="status"></div>${pending ? '<p class="muted diff-pending-note">A new diff is being generated. This completed preview stays available while you wait.</p>' : ''}${result.unsupported.length ? `<p class="error-message">Unsupported binary or oversized changes: ${e(result.unsupported.join(', '))}. Apply is disabled.</p>` : ''}</div>`}${lastFailure}${pendingQuestion}<section class="diff-panel">${fileDiff || noChanges}</section>${tools}`;
+    return `${provenance}<div class="compact-review-feedback">${lastFailure}${pendingQuestion}${blockedStrip ? '' : '<div id="preview-feedback" role="status" aria-live="polite"></div><div id="apply-feedback" role="status"></div>'}${pending ? '<p class="muted diff-pending-note">A new diff is being generated. This completed preview stays available while you wait.</p>' : ''}${result.unsupported.length ? `<p class="error-message">Unsupported binary or oversized changes: ${e(result.unsupported.join(', '))}. Apply is disabled.</p>` : ''}</div><section class="diff-panel">${fileDiff || noChanges}</section>${tools}`;
+  return `${blockedStrip || `<div class="review-intro file-review-intro"><div class="file-review-title"><h2>File review ${badge(result.applied ? 'Applied' : 'Ready for review', 'success')}</h2>${versions}</div><div class="preview-actions"><span><strong>${result.changes.length}</strong> changed files <span class="diff-add">+${additions}</span> <span class="diff-remove">−${deletions}</span></span>${applyForm(job, result, icon, blocked)}${regenerateMenu(selected, icon, { count: result.changes.length, generated })}</div><div id="preview-feedback" role="status" aria-live="polite"></div><div id="apply-feedback" role="status"></div>${pending ? '<p class="muted diff-pending-note">A new diff is being generated. This completed preview stays available while you wait.</p>' : ''}${result.unsupported.length ? `<p class="error-message">Unsupported binary or oversized changes: ${e(result.unsupported.join(', '))}. Apply is disabled.</p>` : ''}</div>`}${lastFailure}${pendingQuestion}<section class="diff-panel">${fileDiff || noChanges}</section>${tools}`;
 }

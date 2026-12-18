@@ -422,6 +422,73 @@
       dialog.showModal();
     });
   }
+  function closePreviewMenus(except) {
+    for (const wrap of document.querySelectorAll('.preview-more-wrap')) {
+      if (wrap === except) continue;
+      const button = wrap.querySelector('[data-preview-more]'),
+        menu = wrap.querySelector('.preview-more-menu');
+      if (!button || !menu) continue;
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    }
+  }
+  function confirmRegenerate(form) {
+    const dialog = document.getElementById('regenerate-dialog');
+    if (!dialog || dialog.open) return Promise.resolve(false);
+    closePreviewMenus();
+    const data = form.dataset;
+    dialog.querySelector('[data-regenerate-title]').textContent = data.regenerateTitle || 'Regenerate this diff?';
+    dialog.querySelector('[data-regenerate-copy]').textContent = data.regenerateCopy || '';
+    dialog.querySelector('[data-regenerate-state]').textContent = data.regenerateState || '';
+    dialog.querySelector('[data-regenerate-meta]').textContent = data.regenerateMeta || '';
+    dialog.querySelector('[data-regenerate-note]').textContent = data.regenerateNote || '';
+    dialog.querySelector('[data-regenerate-submit]').textContent = data.regenerateAction || 'Regenerate diff';
+    const list = dialog.querySelector('[data-regenerate-comments]');
+    let comments = [];
+    try {
+      comments = JSON.parse(data.regenerateComments || '[]');
+    } catch {}
+    list.replaceChildren(
+      ...comments.map((comment) => {
+        const card = document.createElement('div'),
+          label = document.createElement('small'),
+          body = document.createElement('p');
+        card.className = 'regenerate-comment';
+        label.textContent = comment.label || '';
+        body.textContent = comment.body || '';
+        card.append(label, body);
+        return card;
+      }),
+    );
+    list.hidden = !comments.length;
+    dialog.returnValue = 'cancel';
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+      dialog.showModal();
+    });
+  }
+  document.addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-preview-more]');
+    if (toggle) {
+      const wrap = toggle.closest('.preview-more-wrap'),
+        menu = wrap?.querySelector('.preview-more-menu');
+      if (!menu) return;
+      const opening = menu.hidden;
+      closePreviewMenus(wrap);
+      menu.hidden = !opening;
+      toggle.setAttribute('aria-expanded', String(opening));
+      return;
+    }
+    if (!event.target.closest('.preview-more-wrap')) closePreviewMenus();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const wrap = [...document.querySelectorAll('.preview-more-wrap')].find((item) => !item.querySelector('.preview-more-menu')?.hidden);
+    if (!wrap) return;
+    closePreviewMenus();
+    wrap.querySelector('[data-preview-more]')?.focus();
+  });
+  document.addEventListener('htmx:afterSwap', () => closePreviewMenus());
   // "Let your agent decide" submits the reply form with a skip flag instead of a typed answer.
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-lifecycle-skip]'),
@@ -482,6 +549,7 @@
         if (editor) remember(editor.form);
       }
       if (form.hasAttribute('data-delete-plan') && !(await confirmDeletePlan(form))) return;
+      if (form.hasAttribute('data-regenerate-confirm') && !(await confirmRegenerate(form))) return;
       remember(form);
       busy.add(id);
       form.setAttribute('aria-busy', 'true');
@@ -635,7 +703,9 @@
         }
       } catch (error) {
         if (form.hasAttribute('data-plan-publish')) closePlanPublish();
-        if (!error.draftNotification)
+        if (form.hasAttribute('data-regenerate-confirm') && form.closest('.preview-more-menu'))
+          notify(error.message || 'Could not connect to the local viewer. Retry when it is running.');
+        else if (!error.draftNotification)
           show(form, error.message || 'Could not connect to the local viewer. Retry when it is running.', true, id);
       } finally {
         if (form.hasAttribute('data-plan-message') && !form.dataset.messageQueued) {

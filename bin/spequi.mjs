@@ -72,12 +72,15 @@ async function start() {
     process.stdout.write(`Spequi is already running at ${running.origin}\n`);
   }
 }
+async function hookInput() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
 // CLI PermissionRequest hook. Any failure prints nothing, so the CLI prompts as usual.
 async function permissionHook() {
   try {
-    const chunks = [];
-    for await (const chunk of process.stdin) chunks.push(chunk);
-    const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const input = await hookInput();
     const { result } = await agentRequest(root, 'permission', {
       session: input.session_id,
       tool: input.tool_name,
@@ -90,6 +93,22 @@ async function permissionHook() {
           decision: { behavior: result.behavior, ...(result.message ? { message: result.message } : {}) },
         },
       });
+  } catch {}
+}
+// GigaCode PreToolUse/PostToolUse hook: tells the viewer which file a running preview touches. Failures stay silent.
+async function activityHook(phase) {
+  try {
+    const input = await hookInput();
+    const args = input.tool_input && typeof input.tool_input === 'object' && !Array.isArray(input.tool_input) ? input.tool_input : {};
+    const target = [args.file_path, args.absolute_path, args.path, args.filePath, args.target_file, Array.isArray(args.paths) ? args.paths[0] : null].find(
+      (value) => typeof value === 'string' && value.trim(),
+    );
+    await agentRequest(root, 'activity', {
+      session: input.session_id,
+      tool: typeof input.tool_name === 'string' ? input.tool_name : '',
+      path: target || '',
+      phase: phase === 'post' ? 'end' : 'start',
+    });
   } catch {}
 }
 try {
@@ -116,7 +135,7 @@ try {
     print({ version: viewerVersion, dir: fileURLToPath(new URL('../', import.meta.url)), cli: fileURLToPath(import.meta.url) });
   else if (command === 'start' || command === 'serve') await start();
   else if (command === 'skill' && subcommand === 'install') print(await installSkill(root, argv.includes('--global')));
-  else if (command === 'hook') await permissionHook();
+  else if (command === 'hook') await (subcommand === 'activity' ? activityHook(id) : permissionHook());
   else if (command === 'agent') {
     if (subcommand === 'report') {
       const reportFile = option('file');

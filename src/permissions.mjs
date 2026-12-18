@@ -102,6 +102,7 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
     attach(ids) {
       sessions = ids.filter((id) => typeof id === 'string' && id);
     },
+    owns: (id) => sessions.includes(id),
     list: () => [...pending.values()].map(view),
     // The oldest waiting request is the one shown; later ones follow once it is decided.
     current: () => {

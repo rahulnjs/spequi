@@ -23,9 +23,9 @@ import {
   stopPolling,
   queueStatus,
 } from './jobs.mjs';
-import { applyPreview, previewResult } from './previews.mjs';
+import { applyPreview, previewResult, recordPreviewActivity } from './previews.mjs';
 import { workspace, shell, icon } from './views.mjs';
-import { addComment, deleteComment, exportFeedback, reviewScope } from './review-store.mjs';
+import { addComment, deleteComment, exportFeedback, listComments, reviewScope } from './review-store.mjs';
 import { analyzeChange } from './spec-impact.mjs';
 import { directPreview } from './direct-preview.mjs';
 import { requestLifecycle, previewPlanChanged } from './lifecycle.mjs';
@@ -170,6 +170,14 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             if (result.status !== 'awaiting-input' || Date.now() >= deadline || closed || response.destroyed) break;
             await delay(250);
           } while (true);
+        } else if (operation === 'activity') {
+          if (permissions.owns(payload.session)) {
+            const job = (await jobReader.read()).find(
+              (item) => item.action === 'preview' && ['running', 'awaiting-input'].includes(item.status),
+            );
+            if (job && (await recordPreviewActivity(root, job.id, payload))) broadcast('changed', job.change ? { change: job.change } : {});
+          }
+          result = { noted: true };
         } else if (['log', 'finish', 'fail'].includes(operation)) {
           result = await updateJob(root, payload.id, payload.token, operation, payload.message);
           // A commit message never edits planning files, so keeping readiness avoids a needless recheck.
@@ -654,6 +662,8 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         if (!selected) throw new Error('Only active changes can apply implementation previews.');
         if ((await listJobs(root)).some((item) => item.change === job.change && pendingStatuses.includes(item.status)))
           throw new Error('Wait for the current request to finish before applying.');
+        if ((await listComments(root, job.id)).length)
+          throw new Error('This diff has review comments. Regenerate with comments before applying.');
         if (await previewPlanChanged(root, selected, job, await previewResult(root, job.id)))
           throw new Error('The spec changed. Generate a fresh code preview before applying.');
         await applyPreview(root, applyMatch[1]);

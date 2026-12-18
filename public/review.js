@@ -652,6 +652,14 @@
       .map((node) => ({ id: node.id, open: node.hasAttribute('open') }));
     let imported = document.importNode(updated, true);
     document.getElementById('review-comments').replaceWith(imported);
+    const headerSelectors = ['.source-preview-status.guided-file-actions', '.stale-diff-strip', '.file-review-intro'];
+    const currentHeader = headerSelectors.map((selector) => document.querySelector(selector)).find(Boolean);
+    const nextHeader = headerSelectors.map((selector) => html.querySelector(selector)).find(Boolean);
+    if (currentHeader && nextHeader) {
+      const header = document.importNode(nextHeader, true);
+      currentHeader.replaceWith(header);
+      if (window.htmx) window.htmx.process(header);
+    }
     for (const selector of ['[data-document-content]', '#document-discussion', '.file-diff']) {
       const next = html.querySelector(selector),
         current = document.querySelector(selector);

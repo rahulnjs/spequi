@@ -61,10 +61,9 @@ export function renderCommentComposer({ file, scope, artifact = false, document 
 }
 
 export function renderComments({ comments, job, file, selected, jobs, base, fileHashes = {} }, { icon, link }) {
-  const endpoint = `/api/reviews/${job.id}`;
   const artifact = file?.kind === 'artifact';
   const commentScope = artifact ? artifactReviewID(selected.id) : job.id;
-  const commentEndpoint = `/api/reviews/${commentScope}`;
+  const planningScope = selected?.id ? artifactReviewID(selected.id) : job.id;
   const sourceLink = (comment) => {
     const stale = comment.kind === 'artifact' && fileHashes[comment.file] !== comment.sourceHash;
     const params =
@@ -101,13 +100,20 @@ export function renderComments({ comments, job, file, selected, jobs, base, file
   };
   const paths = [...new Set(comments.map((comment) => comment.file))].sort((a, b) => a.localeCompare(b));
   const currentCount = comments.filter((comment) => comment.file === file?.file).length;
-  const isSent = commentIsSent(jobs, selected.id, job.id);
-  const unsent = comments.filter((comment) => !isSent(comment)).length;
-  const pendingUpdate = jobs.find(
-    (item) =>
-      item.action === 'update-specs' && item.change === selected.id && ['queued', 'running', 'awaiting-input'].includes(item.status),
-  );
-  const lastUpdate = pendingUpdate ? null : jobs.find((item) => item.action === 'update-specs' && item.change === selected.id);
+  const diffView = Boolean(file && file.kind !== 'artifact');
+  const planningView = !diffView;
+  const planningComments = planningView ? comments.filter((comment) => comment.kind === 'artifact') : comments;
+  const artifactSent = planningView ? commentIsSent(jobs, selected.id, planningScope) : () => false;
+  const isSent = (comment) => planningView && comment.kind === 'artifact' && artifactSent(comment);
+  const unsent = planningComments.filter((comment) => !isSent(comment)).length;
+  const pendingUpdate = planningView
+    ? jobs.find(
+        (item) =>
+          item.action === 'update-specs' && item.change === selected.id && ['queued', 'running', 'awaiting-input'].includes(item.status),
+      )
+    : null;
+  const lastUpdate =
+    planningView && !pendingUpdate ? jobs.find((item) => item.action === 'update-specs' && item.change === selected.id) : null;
   const groups = paths
     .map((target) => {
       const notes = comments.filter((comment) => comment.file === target).sort((a, b) => Number(isSent(a)) - Number(isSent(b)));
@@ -118,13 +124,20 @@ export function renderComments({ comments, job, file, selected, jobs, base, file
     .join('');
   const composer =
     file && !artifact ? `<div data-diff-composer-home>${renderCommentComposer({ file, scope: commentScope }, { icon })}</div>` : '';
-  const updateHint = '<p class="review-update-hint">Updates the spec using all review comments.</p>';
-  const updateForm = pendingUpdate
-    ? `${updateProgress(pendingUpdate)}${updateHint}`
-    : unsent
-      ? `<div class="review-feedback-actions"><form method="post" action="${endpoint}/update-specs" data-spec-update data-preview="${job.id}" data-change="${e(selected.id)}" data-count="${unsent}" data-blocked="${Boolean(selected?.archived)}"><button type="submit" class="button primary" title="Send all review comments to your agent to update OpenSpec" ${selected?.archived ? 'disabled' : ''}>${icon('spark')}<span data-update-label>Update spec · ${unsent}</span></button></form></div>${updateHint}`
-      : comments.length
-        ? `<p class="review-update-idle">${icon('check')}<span>All comments were sent with the last update.</span></p>`
-        : '';
+  const updateHint = '<p class="review-update-hint">Updates the spec using planning document comments.</p>';
+  const diffHint = '<p class="review-update-hint">Included when you regenerate this diff. Planning documents still use Update spec.</p>';
+  const updateForm = diffView
+    ? comments.length
+      ? diffHint
+      : ''
+    : pendingUpdate
+      ? `${updateProgress(pendingUpdate)}${updateHint}`
+      : unsent
+        ? `<div class="review-feedback-actions"><form method="post" action="/api/reviews/${planningScope}/update-specs" data-spec-update data-preview="${planningScope}" data-change="${e(selected.id)}" data-count="${unsent}" data-blocked="${Boolean(selected?.archived)}"><button type="submit" class="button primary" title="Send planning document comments to your agent to update OpenSpec" ${selected?.archived ? 'disabled' : ''}><span data-update-label>Update spec · ${unsent}</span></button></form></div>${updateHint}`
+        : planningComments.length
+          ? `<p class="review-update-idle">${icon('check')}<span>All comments were sent with the last update.</span></p>`
+          : comments.length
+            ? diffHint
+            : '';
   return `<section class="inspector-section review-comments-section" id="review-comments" data-preview="${job.id}" data-current-file="${e(file?.file || '')}"><div class="section-title"><h2>Review comments</h2><span class="tab-count">${comments.length}</span></div><p class="review-comment-overview">${paths.length ? `${plural(paths.length, 'file')} with comments` : 'Notes for this review'}</p>${updateForm}<div class="comment-view-filter" role="group" aria-label="Filter review comments"><button type="button" id="comment-filter-all" data-comment-filter="all" aria-pressed="true">All ${artifact ? 'documents' : 'files'}<span>${comments.length}</span></button><button type="button" id="comment-filter-current" data-comment-filter="current" aria-pressed="false" ${!file ? 'disabled' : ''} title="Comments on ${e(file?.file || 'this file')}">This ${artifact ? 'document' : 'file'}<span>${currentCount}</span></button></div>${composer}<div id="review-feedback" role="status" aria-live="polite"></div><div class="review-comment-list">${groups}</div><div class="review-comments-empty" id="review-comments-empty" ${comments.length ? 'hidden' : ''}>${icon('comment')}<strong data-comment-empty-title>No comments yet</strong><p data-comment-empty-copy>Add a file or document note, or select a source line to start your review.</p></div>${lastUpdate ? `<details class="comment-update-status ${e(lastUpdate.status)}" id="comment-update-status-${e(lastUpdate.id)}-${e(lastUpdate.status)}" ${lastUpdate.status === 'failed' ? 'open' : ''}><summary>OpenSpec update<span>${e(lastUpdate.status)}</span>${icon('chevron')}</summary><p>${e(lastUpdate.result || 'Waiting for your attached agent to process this feedback snapshot.')}</p></details>` : ''}</section>`;
 }

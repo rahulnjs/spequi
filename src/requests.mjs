@@ -111,7 +111,10 @@ export async function deleteRequest(root, id, { reviewData = true } = {}) {
       const job = await getJob(root, id);
       if (pendingStatuses.includes(job.status)) throw new Error('Finish or cancel this request before deleting it.');
       if (reviewData) {
-        const dependent = (await listJobs(root)).find((item) => item.id !== id && !item.hiddenAt && item.reviewPreview === id);
+        const dependent = (await listJobs(root)).find(
+          (item) =>
+            item.id !== id && !item.hiddenAt && (item.reviewPreview === id || (item.sourcePreview === id && item.status !== 'completed')),
+        );
         if (dependent) throw new Error('Another retained request uses this preview. Remove that request first, or keep the review data.');
         // Applying has its own lock. Never remove a snapshot while it is being applied.
         await withLock(runtime(root, 'apply.lock'), async () => {
@@ -139,6 +142,7 @@ export async function retryRequest(root, id) {
     reviewFile: job.reviewFile,
     attachments: job.attachments?.map((file) => file.id),
     draftId: job.attachmentScope?.slice('draft-'.length),
+    sourcePreview: job.sourcePreview,
     requestKey: `retry-${job.id}`,
   });
 }
