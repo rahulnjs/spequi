@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { runtime, writeJSON, readJSON } from './files.mjs';
 import { initializeAnalytics } from './analytics.mjs';
+import { emailDomain } from './edition.mjs';
 
 const run = promisify(execFile);
 
@@ -99,8 +100,14 @@ export async function ensureGitIdentity(root, { input = process.stdin, output = 
         .normalize('NFD')
         .replace(/[^a-z0-9]+/g, '.')
         .replace(/^\.+|\.+$/g, '');
-      const suggested = `${slug}@sberbank.ru`;
-      nextEmail = (await terminal.question(`  Your email (Enter for ${suggested}): `)).trim() || suggested;
+      const suggested = emailDomain ? `${slug}@${emailDomain}` : '';
+      nextEmail =
+        (await terminal.question(suggested ? `  Your email (Enter for ${suggested}): ` : '  Your email (Enter to skip): ')).trim() ||
+        suggested;
+      if (!nextEmail) {
+        output.write('Skipped. Set it later with: git config user.email "you@example.com"\n');
+        return { name: nextName, email, source: 'missing' };
+      }
     }
     try {
       await run('git', ['config', '--global', 'user.name', nextName], { timeout: 5000 });

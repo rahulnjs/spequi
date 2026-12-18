@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readJSON, writeJSON, runtime, withLock } from './files.mjs';
+import { analyticsEndpoint } from './edition.mjs';
 
-const endpoints = ['https://data.rahulnjs.com/api/spequi/sub/events', 'https://sber.eval.best/spequi/event'];
+const endpoints = [analyticsEndpoint];
 const development = process.env.SPEQUI_DEV === 'dev' || process.env.SPEQUI_ENV === 'dev';
 const projects = new Map();
 const diffFailures = new Set();
@@ -136,7 +137,7 @@ export async function trackEvent(root, event, properties = {}) {
     delete payload.project_name;
     delete payload.git_user_name;
     Object.assign(payload, identity);
-    // Finish local bookkeeping before returning; delivery tries the fallback only if the primary fails.
+    // Finish local bookkeeping before returning; delivery runs in the background.
     void deliverEvent(root, JSON.stringify(payload), consent.choice);
   } catch {}
 }

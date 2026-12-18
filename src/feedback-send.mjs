@@ -1,18 +1,19 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { feedbackEndpoint as endpoint, emailDomain } from './edition.mjs';
 
-const endpoint = 'https://sber.eval.best/spequi/feedback';
 const types = ['idea', 'bug', 'praise'];
 const run = promisify(execFile);
 
 export async function sendFeedback(root, payload = {}) {
+  if (!endpoint) throw new Error('Feedback goes to GitHub issues in this edition.');
   const type = types.includes(payload.type) ? payload.type : 'idea';
   const message = typeof payload.message === 'string' ? payload.message.trim() : '';
   if (!message) throw new Error('Write a message before sending.');
   if (message.length > 4000) throw new Error('Keep the message under 4000 characters.');
   let email = typeof payload.email === 'string' ? payload.email.trim() : '';
-  if (email && !email.includes('@')) email = `${email}@sberbank.ru`;
+  if (email && !email.includes('@') && emailDomain) email = `${email}@${emailDomain}`;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
   const git = await run('git', ['config', 'user.name'], { cwd: root, timeout: 1000 }).catch(() => null);
   const body = {
