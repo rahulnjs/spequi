@@ -164,22 +164,24 @@ test('navigation aborts an older background refresh and prevents its state from 
   const complete = new window.Event('htmx:afterRequest'); complete.detail = { xhr: newXHR }; document.dispatchEvent(complete);
 });
 
-test('Files preserves the reader while loading, reports failures and rejects superseded responses', () => {
-  const { document, window, timers } = session();
+test('Files shows the diff skeleton while loading, restores the reader on failure and rejects superseded responses', () => {
+  const { document, window } = session();
   const workspace = document.getElementById('workspace');
   workspace.classList.add('compact-workspace', 'review-details-open');
   const tabs = document.createElement('nav');
-  tabs.innerHTML = '<a class="document-tab active" href="/?view=rendered">Proposal</a><a class="document-tab" data-files-tab href="/?view=preview" hx-get="/?view=preview" hx-target="#workspace"><span>Files</span></a>';
+  tabs.className = 'document-tabs';
+  tabs.innerHTML =
+    '<a class="document-tab active" href="/?view=rendered">Proposal</a><a class="document-tab" data-files-tab data-files-count="7" data-files-additions="42" data-files-deletions="16" href="/?view=preview" hx-get="/?view=preview" hx-target="#workspace"><span>Files</span></a>';
   workspace.querySelector('main').prepend(tabs);
   const files = tabs.querySelector('[data-files-tab]'), proposal = tabs.firstElementChild;
   const original = document.getElementById('draft'); original.value = 'Keep this draft';
   const event = (name, detail) => { const value = new window.Event(name); value.detail = detail; document.dispatchEvent(value); return value; };
   const xhr = { status: 0 };
   event('htmx:beforeRequest', { elt: files, target: workspace, xhr });
-  assert.ok(proposal.classList.contains('active'));
-  timers.splice(0).forEach((run) => run());
+  assert.ok(files.classList.contains('active'));
+  assert.equal(proposal.classList.contains('active'), false);
   assert.equal(files.getAttribute('aria-busy'), 'true');
-  assert.equal(document.querySelector('.reader [role=status]'), null);
+  assert.match(document.querySelector('.reader [role=status]').textContent, /Opening file changes.*7 changed files, \+42 −16/);
   assert.equal(document.getElementById('review-details').hidden, false);
   xhr.status = 500;
   assert.equal(event('htmx:beforeSwap', { xhr, shouldSwap: true }).detail.shouldSwap, false);
@@ -188,13 +190,16 @@ test('Files preserves the reader while loading, reports failures and rejects sup
   assert.equal(files.hasAttribute('aria-busy'), false);
   assert.equal(document.getElementById('draft'), original);
   assert.equal(original.value, 'Keep this draft');
+  assert.equal(files.classList.contains('active'), false);
   assert.ok(proposal.classList.contains('active'));
-  const older = { status: 200 }, newer = { status: 200 };
+  assert.equal(document.querySelector('.files-opening'), null);
+  const older = { status: 200 },
+    newer = { status: 200 };
   event('htmx:beforeRequest', { elt: files, target: workspace, xhr: older });
   event('htmx:beforeRequest', { elt: proposal, target: workspace, xhr: newer });
   assert.equal(event('htmx:beforeSwap', { xhr: older, shouldSwap: true }).detail.shouldSwap, false);
   assert.equal(event('htmx:beforeSwap', { xhr: newer, shouldSwap: true }).detail.shouldSwap, true);
-  assert.equal(document.querySelector('.files-loading'), null);
+  assert.equal(document.querySelector('.files-opening'), null);
 });
 
 test('applying shows pending feedback, prevents duplicate requests and recovers after failure', () => {

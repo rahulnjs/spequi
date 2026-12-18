@@ -299,6 +299,9 @@ export async function workspace({
     const known = new Set(groups.flatMap((group) => group.files));
     for (const file of selected.files.filter((file) => !known.has(file))) groups.push({ name: path.basename(file, '.md'), files: [file] });
     const prefix = `openspec/changes/${selected.archived ? 'archive/' : ''}${selected.id}/`;
+    const filesCount = preview.result?.changes.length || 0;
+    const filesAdded = preview.result?.changes.reduce((total, change) => total + change.additions, 0) || 0;
+    const filesRemoved = preview.result?.changes.reduce((total, change) => total + change.deletions, 0) || 0;
     navigation = `<div class="document-tabs" role="navigation" aria-label="Change documents">${groups
       .map((group) => {
         const file = group.files[0],
@@ -322,7 +325,7 @@ export async function workspace({
       })
       .join(
         '',
-      )}${building ? `<span class="document-tab" aria-disabled="true" title="Finish planning before reviewing file changes">${icon('git')}<span>Files</span></span>` : link(`${icon('git')}<span>Files</span><span class="tab-count">${preview.result?.changes.length || 0}</span>`, { change: selected.id, view: 'preview', job: preview.job?.id }, `document-tab ${view === 'preview' ? 'active' : ''}`, 'data-files-tab hx-sync="#workspace:replace"')}${link('Workflow', { change: selected.id, view: 'workflow' }, `document-tab ${view === 'workflow' ? 'active' : ''}`, view === 'workflow' ? 'aria-current="page"' : '')}${link(icon('history'), { change: selected.id, view: 'history' }, `document-tab icon-only ${view === 'history' ? 'active' : ''}`, `title="Request history" aria-label="Request history"${view === 'history' ? ' aria-current="page"' : ''}`)}</div>`;
+      )}${building ? `<span class="document-tab" aria-disabled="true" title="Finish planning before reviewing file changes">${icon('git')}<span>Files</span></span>` : link(`${icon('git')}<span>Files</span><span class="tab-count">${filesCount}</span>`, { change: selected.id, view: 'preview', job: preview.job?.id }, `document-tab ${view === 'preview' ? 'active' : ''}`, `data-files-tab data-files-count="${filesCount}" data-files-additions="${filesAdded}" data-files-deletions="${filesRemoved}" hx-sync="#workspace:replace"`)}${link('Workflow', { change: selected.id, view: 'workflow' }, `document-tab ${view === 'workflow' ? 'active' : ''}`, view === 'workflow' ? 'aria-current="page"' : '')}${link(icon('history'), { change: selected.id, view: 'history' }, `document-tab icon-only ${view === 'history' ? 'active' : ''}`, `title="Request history" aria-label="Request history"${view === 'history' ? ' aria-current="page"' : ''}`)}</div>`;
   }
   const lastPreview = preview.job;
   const reviewContext =

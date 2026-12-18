@@ -325,25 +325,72 @@
     );
   }
   let filesLoading = null;
+  const filesSkeletonRow = (width) =>
+    `<div class="files-skeleton-row"><span class="files-skeleton-gutter"></span><span class="files-skeleton-bar" style="width:${width}px"></span></div>`;
+  const filesSkeleton = [
+    '<div class="files-skeleton-row head"><span class="files-skeleton-bar" style="width:180px"></span><span class="files-skeleton-bar" style="width:74px;margin-left:auto"></span></div>',
+    ...[196, 268, 132, 240, 164, 300, 116].map(filesSkeletonRow),
+    '<div class="files-skeleton-row head"><span class="files-skeleton-bar" style="width:220px"></span></div>',
+    ...[152, 244, 208, 124, 262].map(filesSkeletonRow),
+  ].join('');
+  function filesOpening(link) {
+    const started = new Date().toISOString(),
+      count = Number(link.dataset.filesCount || 0);
+    const meta = count
+      ? `<span aria-hidden="true">·</span><span class="files-opening-meta">${count} changed file${count === 1 ? '' : 's'}, +${Number(link.dataset.filesAdditions || 0)} −${Number(link.dataset.filesDeletions || 0)}</span>`
+      : '';
+    return `<div class="files-opening" role="status"><div class="files-opening-bar"><span class="files-opening-spinner" aria-hidden="true"></span><strong>Opening file changes</strong>${meta}<time datetime="${started}" data-elapsed="${started}" data-elapsed-live>0s</time></div><div class="files-skeleton" aria-hidden="true">${filesSkeleton}</div></div>`;
+  }
   function restoreFilesLoading(error = false) {
     const saved = filesLoading;
     filesLoading = null;
     if (!saved) return;
-    clearTimeout(saved.timer);
     saved.link.removeAttribute('aria-busy');
-    if (saved.label?.isConnected) saved.label.textContent = saved.text;
+    if (saved.wasActive) {
+      saved.link.classList.add('active');
+      saved.link.setAttribute('aria-current', 'page');
+    } else {
+      saved.link.classList.remove('active');
+      saved.link.removeAttribute('aria-current');
+    }
+    if (saved.active?.isConnected) {
+      saved.active.classList.add('active');
+      if (saved.activeCurrent) saved.active.setAttribute('aria-current', saved.activeCurrent);
+    }
+    if (saved.reader?.isConnected) {
+      saved.reader.replaceChildren(...saved.nodes);
+      saved.reader.scrollTop = saved.top;
+      saved.reader.scrollLeft = saved.left;
+    }
     if (error) toast('Could not load file changes. Try the Files tab again.');
   }
   function showFilesLoading(link, xhr) {
     restoreFilesLoading();
-    const label = link.querySelector('span'),
-      saved = { link, xhr, label, text: label?.textContent };
+    const reader = document.querySelector('#workspace .reader');
+    const active = link.closest('.document-tabs')?.querySelector('.document-tab.active');
+    const saved = {
+      link,
+      xhr,
+      reader,
+      nodes: reader ? [...reader.childNodes] : [],
+      top: reader?.scrollTop || 0,
+      left: reader?.scrollLeft || 0,
+      active,
+      activeCurrent: active?.getAttribute('aria-current'),
+      wasActive: link.classList.contains('active'),
+    };
     filesLoading = saved;
-    saved.timer = setTimeout(() => {
-      if (filesLoading !== saved || !link.isConnected) return;
-      link.setAttribute('aria-busy', 'true');
-      if (label) label.textContent = 'Opening…';
-    }, 400);
+    link.setAttribute('aria-busy', 'true');
+    link.classList.add('active');
+    link.setAttribute('aria-current', 'page');
+    if (active && active !== link) {
+      active.classList.remove('active');
+      active.removeAttribute('aria-current');
+    }
+    if (reader) {
+      reader.innerHTML = filesOpening(link);
+      reader.scrollTop = 0;
+    }
   }
   let applyingRequest = null;
   let refreshTimer, deferTimer;
