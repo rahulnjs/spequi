@@ -5,7 +5,7 @@ import { hasVerificationReport } from './verification.mjs';
 const feedback = '<div data-lifecycle-feedback role="status" aria-live="polite"></div>';
 
 // The Workflow stage: each step from plan to archive, with its command and current status.
-export async function renderWorkflow({ root, selected, state }, { icon, link, badge, action }) {
+export async function renderWorkflow({ root, selected, state, getGitInfo }, { icon, link, badge, action }) {
   const validation = state.validation;
   const report = state.jobs.find((job) => job.action === 'verify' && job.status === 'completed');
   const reportReady = Boolean(report && hasVerificationReport(report.result));
@@ -30,7 +30,9 @@ export async function renderWorkflow({ root, selected, state }, { icon, link, ba
             : '';
     return `<li class="workflow-step" data-step-state="${status === 'Complete' || status === 'Applied' || status === 'Archived' ? 'complete' : 'pending'}"><span class="workflow-step-number" aria-hidden="true">${number}</span><section><div class="workflow-step-heading"><div class="workflow-step-title"><h2>${title}</h2><code class="workflow-command-label" title="${e(stepCommands[number][1])}">${e({ 1: '/opsx-propose', 2: '/opsx-apply', 3: 'openspec validate', 4: '/opsx-verify', 5: '/opsx-sync', 6: '/opsx-archive' }[number])}</code></div>${badge(status, tone)}</div><p>${description}</p><div class="workflow-step-actions">${body}</div></section></li>`;
   };
-  const publishPlan = state.readiness?.planningComplete ? await renderPlanGit(root, selected, Boolean(state.pending), icon) : '';
+  const publishPlan = state.readiness?.planningComplete
+    ? await renderPlanGit(root, selected, Boolean(state.pending), icon, false, getGitInfo ? getGitInfo(selected.id, selected) : undefined)
+    : '';
   const planStatus = selected.archived || state.readiness?.planningComplete ? 'Complete' : 'In progress';
   const planLink = link(
     'Open planning documents',

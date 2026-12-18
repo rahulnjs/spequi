@@ -166,33 +166,156 @@
   });
   document.addEventListener('htmx:afterSwap', restore);
   document.addEventListener('studio-thread-updated', restore);
+  const planPushDialog = () => document.getElementById('plan-push-dialog');
+  let planPushResolve = null;
+  // The push runs while its confirmation stays open, so the page re-reads Git behind it and
+  // the old form is never seen next to the pushed state.
+  function planPushState(dialog, state) {
+    const confirm = state === 'confirm',
+      working = state === 'working',
+      receipt = state === 'done';
+    dialog.dataset.state = state;
+    dialog.querySelector('[data-push-check]').hidden = !receipt;
+    dialog.querySelector('[data-push-busy]').hidden = !working;
+    dialog.querySelector('[data-push-done]').hidden = !receipt;
+    // Working keeps everything the confirmation showed, so the box reads as the same object in motion.
+    dialog.querySelector('[data-push-meta]').hidden = receipt;
+    dialog.querySelector('[data-push-quote]').hidden = receipt || dialog.dataset.hasMessage !== 'yes';
+    dialog.querySelector('#plan-push-note').hidden = receipt;
+    dialog.querySelector('[data-push-files-section]').hidden = receipt || dialog.dataset.committing !== 'yes';
+    dialog.querySelector('[data-push-open]').hidden = !receipt;
+    const cancel = dialog.querySelector('[data-push-cancel]');
+    cancel.hidden = working;
+    cancel.textContent = receipt ? 'Finish planning' : 'Cancel';
+    const primary = dialog.querySelector('[data-push-confirm]');
+    primary.hidden = !(confirm || working);
+    primary.disabled = working;
+    primary.toggleAttribute('aria-busy', working);
+    primary.textContent = working ? 'Pushing…' : dialog.dataset.confirmLabel || 'Push';
+    dialog.querySelector('h2').textContent = confirm
+      ? dialog.dataset.title
+      : `${receipt ? 'Pushed to' : 'Pushing to'} ${dialog.dataset.destination}`;
+  }
+  function bindPlanPush(dialog) {
+    if (dialog.dataset.bound) return;
+    dialog.dataset.bound = 'yes';
+    dialog.querySelector('[data-push-confirm]').addEventListener('click', (event) => {
+      event.preventDefault();
+      if (dialog.dataset.state !== 'confirm' || !planPushResolve) return;
+      const resolve = planPushResolve;
+      planPushResolve = null;
+      planPushState(dialog, 'working');
+      resolve(true);
+    });
+    // After a push the receipt leads on to planning's own ending instead of only dismissing itself.
+    dialog.querySelector('[data-push-cancel]').addEventListener('click', (event) => {
+      if (dialog.dataset.state !== 'done') return;
+      const finish = document.getElementById('studio-action-finish-push');
+      if (!finish) return;
+      event.preventDefault();
+      dialog.close();
+      finish.requestSubmit();
+    });
+    dialog.addEventListener('close', () => {
+      const resolve = planPushResolve;
+      planPushResolve = null;
+      resolve?.(false);
+    });
+  }
   function confirmPlanPublish(form) {
-    const dialog = document.getElementById('plan-push-dialog');
+    const dialog = planPushDialog();
     if (!dialog || dialog.open) return Promise.resolve(false);
+    bindPlanPush(dialog);
     const committing = form.dataset.planHasChanges === 'true';
-    dialog.querySelector('h2').textContent = 'Push spec files?';
-    dialog.querySelector('[data-push-branch]').textContent = form.dataset.branch;
-    dialog.querySelector('[data-push-message-row]').hidden = !committing;
-    dialog.querySelector('[data-push-message]').textContent = form.querySelector('[name=message]')?.value || '';
     const files = JSON.parse(form.dataset.planFiles || '[]'),
-      list = dialog.querySelector('[data-push-files]');
+      branch = form.dataset.branch || '',
+      remote = form.dataset.remote || '';
+    const change = form.querySelector('[name=change]')?.value || '';
+    const prefix = change ? `openspec/changes/${change}/` : '';
+    const message = form.querySelector('[name=message]')?.value.trim() || '';
+    const count = `${files.length} ${files.length === 1 ? 'file' : 'files'}`;
+    // The dialog mirrors the page's own file card: role first, path second, shared prefix once.
+    const relative = (file) => (prefix && file.startsWith(prefix) ? file.slice(prefix.length) : file);
+    const role = (file) => {
+      const path = relative(file);
+      if (path === 'proposal.md') return 'Proposal';
+      if (path === 'design.md') return 'Design';
+      if (path === 'tasks.md') return 'Tasks';
+      if (path === '.openspec.yaml') return 'Change metadata';
+      if (path.startsWith('specs/'))
+        return `Specs · ${path
+          .slice(6)
+          .replace(/\/spec\.md$/, '')
+          .replaceAll('-', ' ')}`;
+      return path;
+    };
+    dialog.dataset.committing = committing ? 'yes' : 'no';
+    dialog.dataset.hasMessage = committing && message ? 'yes' : 'no';
+    dialog.dataset.destination = remote ? `${remote}/${branch}` : branch;
+    dialog.dataset.title = `Push to ${branch}`;
+    dialog.dataset.count = committing ? `${files.length} ${files.length === 1 ? 'spec file' : 'spec files'}` : 'earlier commits';
+    dialog.dataset.confirmLabel = committing ? `Push ${count}` : 'Push earlier commits';
+    // The separators are their own quiet dots, as in the approved comp, not part of the text.
+    const metaText = dialog.querySelector('[data-push-meta-text]');
+    const parts = committing ? [remote || 'origin', '+1 commit', count] : [remote || 'origin', 'earlier commits'];
+    metaText.replaceChildren(
+      ...parts.flatMap((part, index) => {
+        const dot = document.createElement('i');
+        dot.textContent = '·';
+        return index ? [dot, document.createTextNode(part)] : [document.createTextNode(part)];
+      }),
+    );
+    dialog.querySelector('[data-push-quote]').textContent = message;
+    dialog.querySelector('[data-push-group]').textContent = prefix;
+    dialog.querySelector('[data-push-group]').hidden = !files.length || !prefix || files.some((file) => !file.startsWith(prefix));
+    const list = dialog.querySelector('[data-push-files]');
     list.replaceChildren(
       ...files.map((file) => {
         const item = document.createElement('li'),
-          code = document.createElement('code');
-        code.textContent = file;
-        item.append(code);
+          name = document.createElement('b'),
+          path = document.createElement('small');
+        name.textContent = role(file);
+        path.textContent = relative(file);
+        item.append(name, path);
         return item;
       }),
     );
-    dialog.querySelector('[data-push-files-section]').hidden = !committing;
-    dialog.querySelector('[data-push-file-count]').textContent = `${files.length} spec ${files.length === 1 ? 'file' : 'files'} to commit`;
-    dialog.querySelector('[data-push-confirm]').textContent = 'Push spec files';
-    dialog.returnValue = 'cancel';
+    dialog.querySelector('[data-push-file-count]').textContent = `Show the ${count}`;
+    dialog.querySelector('#plan-push-note').textContent = committing
+      ? 'Earlier commits on this branch go too; unrelated staged edits stay staged.'
+      : 'Unrelated staged edits stay staged.';
+    dialog.querySelector('[data-push-step]').textContent = committing
+      ? `Committing ${count}, then pushing the branch…`
+      : 'Pushing the branch…';
+    planPushState(dialog, 'confirm');
     return new Promise((resolve) => {
-      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+      planPushResolve = resolve;
       dialog.showModal();
     });
+  }
+  function finishPlanPublish(result) {
+    const dialog = planPushDialog();
+    if (!dialog?.open || dialog.dataset.state !== 'working') return false;
+    // A push changes no watched file, so the page behind has to be told to re-read Git.
+    const behind = { detail: { force: true } };
+    const pullRequest = result?.pullRequest;
+    if (!pullRequest?.url) {
+      dialog.close();
+      document.dispatchEvent(new window.CustomEvent('workspace-updated', behind));
+      return false;
+    }
+    const link = dialog.querySelector('[data-push-open]');
+    link.href = pullRequest.url;
+    dialog.querySelector('[data-push-open-label]').textContent = pullRequest.existing ? 'Open pull request' : 'Create pull request';
+    dialog.querySelector('[data-push-commit]').textContent = result.commit || '';
+    dialog.querySelector('[data-push-count]').textContent = dialog.dataset.count;
+    planPushState(dialog, 'done');
+    document.dispatchEvent(new window.CustomEvent('workspace-updated', behind));
+    return true;
+  }
+  function closePlanPublish() {
+    const dialog = planPushDialog();
+    if (dialog?.open) dialog.close();
   }
   function confirmFinishWithoutPush() {
     const dialog = document.getElementById('plan-finish-dialog');
@@ -374,6 +497,12 @@
             result.url && workspace === document.getElementById('workspace') && result.job.change !== workspace?.dataset.change,
           );
           document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message, persist } }));
+        } else if (form.hasAttribute('data-plan-publish')) {
+          // The confirmation answers the push itself; without a pull request link it closes and the outcome is a toast.
+          if (!finishPlanPublish(result)) {
+            show(form, message, false, id);
+            document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
+          }
         } else show(form, message, false, id);
         if (result.job || payload.questionId) {
           drafts.delete(id);
@@ -420,6 +549,7 @@
           document.dispatchEvent(new window.CustomEvent('workspace-updated'));
         }
       } catch (error) {
+        if (form.hasAttribute('data-plan-publish')) closePlanPublish();
         if (!error.draftNotification)
           show(form, error.message || 'Could not connect to the local viewer. Retry when it is running.', true, id);
       } finally {

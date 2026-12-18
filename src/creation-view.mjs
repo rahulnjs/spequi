@@ -86,6 +86,8 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
       elapsed === null
         ? ''
         : `<time class="creation-elapsed" datetime="${e(new Date(startedAt + elapsed).toISOString())}" data-elapsed="${e(new Date(startedAt).toISOString())}"${live ? ' data-elapsed-live' : ''}>${e(elapsedLabel(elapsed))}</time>`;
+    const detail = job.status === 'running' ? String(job.logs?.at(-1)?.message || '').trim() : '';
+    const head = `<div class="creation-head"><span class="creation-dot" aria-hidden="true"></span>${detail ? `<div class="creation-live"><strong>${e(activity)}</strong><p class="creation-detail working-text" title="${e(detail)}" role="status">${e(detail)}</p></div>` : `<strong>${e(activity)}</strong>`}${elapsedTime}</div>`;
     const cancel = live
       ? `<form data-lifecycle-form id="studio-cancel-${e(job.id)}" action="/api/jobs/${e(job.id)}/cancel" method="post"><button type="submit" class="button"${job.status === 'running' ? ` title="${job.origin ? 'The local preview worker stopped. Ending this request frees the queue.' : 'Ending this request does not stop the agent process in your coding tool or undo its edits.'}"` : ''}>${job.status === 'running' ? 'End request' : 'Cancel request'}</button><div data-lifecycle-feedback role="status" aria-live="polite"></div></form>`
       : '';
@@ -106,20 +108,34 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
       job.message || attachments
         ? `<div class="creation-idea">${job.message ? `<p class="creation-quote">${e(job.message)}</p>` : ''}${attachments}${facts}</div>`
         : '';
+    // The stages read the files the agent has written, so they advance while the request runs.
+    const artifactFiles = changes.find((change) => change.id === job.change)?.files || [];
+    const artifacts = ['Proposal', 'Specs', 'Design', 'Tasks'];
+    const pattern = { Proposal: /\/proposal\.md$/, Specs: /\/specs\/.+\.md$/, Design: /\/design\.md$/, Tasks: /\/tasks\.md$/ };
+    const prefix = `openspec/changes/${job.change}/`;
+    const written = artifacts.filter((name) => artifactFiles.some((file) => pattern[name].test(file)));
+    const drafting = job.status === 'queued' ? '' : artifacts.find((name) => !written.includes(name)) || '';
+    // The column names the document each stage produced, because the marks already carry the state.
+    const evidence = (name) => {
+      const file = artifactFiles.find((item) => pattern[name].test(item)) || '';
+      return file.startsWith(prefix) ? file.slice(prefix.length) : file;
+    };
     const steps = ['queued', 'running', 'awaiting-input'].includes(job.status)
-      ? `<ol class="creation-steps" aria-label="Planning documents">${['Proposal', 'Specs', 'Design', 'Tasks']
-          .map((name, index) => {
-            const current = index === 0 && job.status !== 'queued';
-            return `<li class="${current ? 'done' : 'pending'}"><span class="creation-step-mark" aria-hidden="true">${current ? '✓' : ''}</span><span>${name}</span><span class="creation-step-state">${current ? (job.status === 'awaiting-input' ? 'Waiting for you' : 'Drafting') : 'Queued'}</span></li>`;
+      ? `<ol class="creation-steps" aria-label="Planning documents">${artifacts
+          .map((name) => {
+            const done = written.includes(name),
+              active = name === drafting;
+            const state = done ? evidence(name) : active ? (job.status === 'awaiting-input' ? 'waiting for you' : 'writing…') : 'queued';
+            return `<li class="${done ? 'done' : active ? 'active' : 'pending'}"><span class="creation-step-mark" aria-hidden="true">${done ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 12.7 10 16.4 17.8 7.9"/></svg>' : ''}</span><span>${name}</span><span class="creation-step-state"${state ? ` title="${e(state)}"` : ''}>${e(state)}</span></li>`;
           })
           .join('')}</ol>`
       : '';
     const questionDialog = renderQuestions ? renderQuestions(job, undefined, 'waiting') : '';
     const questions = renderQuestions ? renderQuestions(job, undefined, 'history') : '';
-    const panel = `<section class="creation-panel" aria-label="Request status"><div class="creation-head"><span class="creation-dot" aria-hidden="true"></span><strong>${e(activity)}</strong>${elapsedTime}</div>${idea}${steps}${blocking ? '<button type="button" class="button primary creation-queue-action" data-requests-toggle>View current request</button>' : ''}${questions}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}</section>`;
+    const panel = `<section class="creation-panel" aria-label="Request status">${head}${idea}${steps}${blocking ? '<button type="button" class="button primary creation-queue-action" data-requests-toggle>View current request</button>' : ''}${questions}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}</section>`;
     return {
       header,
-      content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="${e(job.status)}" data-awaiting-input="${waiting}"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">${e(title)}</h1><p class="creation-lede">${e(lede)}</p>${panel}<footer class="creation-foot"><p class="creation-note">${e(note)}</p>${questionDialog ? '<button type="button" class="button" data-question-open>Answer question</button>' : ''}${cancel}${actions ? `<div class="creation-actions">${actions}</div>` : ''}${draft.creationId ? '<p class="creation-note" data-draft-feedback role="status" aria-live="polite" hidden></p>' : ''}</footer></div></div>${questionDialog ? `<dialog class="agent-question-dialog" id="question-dialog" aria-label="Your agent needs an answer">${questionDialog}</dialog>` : ''}</section>`,
+      content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-change="${e(job.change || '')}" data-request-status="${e(job.status)}" data-awaiting-input="${waiting}"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">${e(title)}</h1><p class="creation-lede">${e(lede)}</p>${panel}<footer class="creation-foot"><p class="creation-note">${e(note)}</p>${questionDialog ? '<button type="button" class="button" data-question-open>Answer question</button>' : ''}${cancel}${actions ? `<div class="creation-actions">${actions}</div>` : ''}${draft.creationId ? '<p class="creation-note" data-draft-feedback role="status" aria-live="polite" hidden></p>' : ''}</footer></div></div>${questionDialog ? `<dialog class="agent-question-dialog" id="question-dialog" aria-label="Your agent needs an answer">${questionDialog}</dialog>` : ''}</section>`,
     };
   }
   const pending = jobs.filter((item) => item.action === 'start-plan' && ['queued', 'running', 'awaiting-input'].includes(item.status));

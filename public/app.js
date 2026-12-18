@@ -569,9 +569,10 @@
     }
   });
   document.addEventListener('htmx:sendError', () => toast('Could not reach the viewer. Check that the local server is running.'));
-  document.addEventListener('workspace-updated', () => {
+  document.addEventListener('workspace-updated', (event) => {
     pendingRefresh = true;
-    refresh();
+    if (event.detail?.force) refreshWorkspace(true);
+    else refresh();
   });
   document.addEventListener('focusout', () => {
     if (pendingRefresh) setTimeout(refresh, 100);
@@ -856,7 +857,12 @@
       heard = Date.now();
       try {
         const message = JSON.parse(event.data);
-        if (message.type === 'changed' && (!message.change || message.change === document.getElementById('workspace')?.dataset.change))
+        const workspace = document.getElementById('workspace');
+        const requestChange = document.getElementById('studio')?.dataset.requestChange || '';
+        if (
+          message.type === 'changed' &&
+          (!message.change || message.change === workspace?.dataset.change || message.change === requestChange)
+        )
           refresh();
         if (message.type === 'requests') {
           document.dispatchEvent(new window.CustomEvent('requests-updated'));

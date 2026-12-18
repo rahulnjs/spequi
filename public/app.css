@@ -3428,9 +3428,6 @@ button.community-card-link {
   color: var(--accent);
   margin-right: -2px;
 }
-.agent-attention[data-state='paused'] .agent-attention-icon {
-  color: #a28540;
-}
 .agent-attention-dot {
   width: 7px;
   height: 7px;
@@ -3438,11 +3435,6 @@ button.community-card-link {
   background: var(--green);
   box-shadow: 0 0 0 3px #23704c29;
   animation: attention-pulse 2.6s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
-}
-.agent-attention[data-state='paused'] .agent-attention-dot {
-  background: #a28540;
-  box-shadow: none;
-  animation: none;
 }
 .agent-attention-kind {
   font-size: 11px;
@@ -3466,27 +3458,6 @@ button.community-card-link {
   gap: 6px;
   margin-left: auto;
   flex-shrink: 0;
-}
-.agent-attention-dismiss {
-  display: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  min-height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.agent-attention-dismiss:hover {
-  background: var(--rail);
-  color: var(--text);
-}
-.agent-attention-dismiss svg {
-  width: 13px;
-  height: 13px;
 }
 .agent-attention h2 {
   margin: 11px 0 0;
@@ -3593,24 +3564,6 @@ button.community-card-link {
 }
 .agent-attention-deny:hover {
   color: var(--red);
-}
-.agent-attention-paused {
-  display: none;
-}
-.agent-attention[data-state='paused'] .agent-attention-raw,
-.agent-attention[data-state='paused'] .agent-attention-foot {
-  display: none;
-}
-.agent-attention[data-state='paused'] .agent-attention-dismiss {
-  display: grid;
-}
-.agent-attention[data-state='paused'] .agent-attention-paused {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  margin-top: 15px;
-  padding-top: 15px;
-  border-top: 1px solid var(--line);
 }
 @keyframes attention-pulse {
   0%,
@@ -3781,6 +3734,10 @@ button.community-card-link {
 }
 .branch-warning[hidden] {
   display: none;
+}
+.branch-warning b {
+  font-weight: 550;
+  color: var(--text);
 }
 .branch-list {
   list-style: none;

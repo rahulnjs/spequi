@@ -6,6 +6,7 @@
   const warning = dialog.querySelector('[data-branch-warning]');
   const status = dialog.querySelector('[data-branch-status]');
   const confirmButton = dialog.querySelector('[data-branch-confirm]');
+  const keyHint = dialog.querySelector('[data-branch-key]');
   const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
   // Several chips open the palette — the dock, the push stage, the workflow — so it anchors on the one clicked.
   let origin = null;
@@ -16,7 +17,8 @@
     index = 0,
     busy = false,
     loaded = false,
-    unavailable = '';
+    unavailable = '',
+    dirty = 0;
 
   // The palette is a popover on the chip that opened it, not a centred dialog: it grows upward from it.
   function place() {
@@ -42,22 +44,41 @@
     return node;
   };
 
+  // The note explains what the row below would do to the working tree, so it changes with the row.
+  function renderNote(creating) {
+    warning.replaceChildren();
+    warning.hidden = !dirty;
+    if (!dirty) return;
+    const files = `${dirty} uncommitted file${dirty === 1 ? '' : 's'}`;
+    if (!creating || !current) {
+      warning.textContent = `${files} stay in your working tree.`;
+      return;
+    }
+    const origin = document.createElement('b');
+    origin.textContent = current;
+    warning.append('New branch from ', origin, `, with your ${files}.`);
+  }
+
   function render() {
     const query = filter.value.trim().toLowerCase();
     const matches = branches.filter((branch) => !query || branch.name.toLowerCase().includes(query));
     const exact = branches.some((branch) => branch.name.toLowerCase() === query);
     rows = matches.map((branch) => ({ name: branch.name, meta: branch.name === current ? 'current' : branch.relative, create: false }));
     const create = requested();
-    if (create && query && !exact) {
-      // A partly typed name must not outrank a branch the user is filtering for.
-      const row = { name: create, meta: 'new branch', create: true };
-      if (rows.length) rows.push(row);
-      else rows = [row];
-    }
+    // Typing a name no branch has is the only way to create, so that row leads instead of trailing the list.
+    const creating = Boolean(create && query && !exact);
+    if (creating) rows.unshift({ name: create, meta: current ? `from ${current}` : 'new branch', create: true });
     index = Math.max(0, Math.min(index, rows.length - 1));
     list.replaceChildren();
+    renderNote(creating);
     if (!rows.length) {
-      const message = !loaded ? 'Loading branches…' : unavailable ? '' : 'No branch matches that name.';
+      const message = !loaded
+        ? 'Loading branches…'
+        : unavailable
+          ? ''
+          : query && !create
+            ? 'Branch names use letters, numbers, ".", "-", "_" and "/", with no spaces.'
+            : 'No branch matches that name.';
       if (message) {
         const empty = document.createElement('li');
         empty.className = 'branch-empty';
@@ -71,8 +92,8 @@
       item.setAttribute('aria-selected', String(position === index));
       if (row.create) item.classList.add('create');
       item.append(
-        span('branch-tick', row.meta === 'current' ? '✓' : ''),
-        span('branch-name', row.create ? `Create and switch to “${row.name}”` : row.name),
+        span('branch-tick', row.create ? '+' : row.meta === 'current' ? '✓' : ''),
+        span('branch-name', row.create ? `Create “${row.name}”` : row.name),
         span('branch-meta', row.meta),
       );
       item.addEventListener('click', () => {
@@ -85,6 +106,9 @@
       });
       list.append(item);
     });
+    const chosen = rows[index];
+    confirmButton.textContent = chosen?.create ? 'Create branch' : 'Switch';
+    if (keyHint) keyHint.textContent = chosen?.create ? 'create' : 'switch';
     confirmButton.disabled = busy || !rows.length;
   }
 
@@ -100,9 +124,7 @@
       current = result.current || '';
       unavailable = result.unavailable || '';
       if (unavailable) status.textContent = unavailable;
-      const dirty = Number(result.dirty) || 0;
-      warning.hidden = !dirty;
-      if (dirty) warning.textContent = `${dirty} uncommitted file${dirty === 1 ? '' : 's'} stay in your working tree.`;
+      dirty = Number(result.dirty) || 0;
     } catch (error) {
       status.textContent = error.message || 'Branches are unavailable.';
     }
@@ -146,6 +168,7 @@
     busy = false;
     loaded = false;
     unavailable = '';
+    dirty = 0;
     filter.value = '';
     status.textContent = '';
     warning.hidden = true;

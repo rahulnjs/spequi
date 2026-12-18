@@ -2,8 +2,7 @@
   let current = null,
     opener = null,
     checking = false,
-    lastApprovalKey = '',
-    dismissedPause = '';
+    lastApprovalKey = '';
   const panels = () => document.querySelectorAll('#agent-connections, #mcp-connections');
   function close() {
     for (const panel of panels()) panel.hidden = true;
@@ -124,7 +123,6 @@
       const result = document.querySelector('[data-session-check-result]');
       if (result) result.textContent = '';
     }
-    const previousStatus = current?.status;
     current = agent;
     const labels = {
       live: 'Agent ready',
@@ -132,7 +130,7 @@
       blocked: 'Queue blocked',
       working: 'Agent working',
       waiting: 'Awaiting your answer',
-      paused: 'Agent paused',
+      paused: 'No recent activity',
       unresponsive: 'No recent update',
       unattached: 'No agent connected',
       unavailable: 'Status unavailable',
@@ -152,7 +150,7 @@
           blocked: 'Queue blocked',
           working: 'Working',
           waiting: 'Answer needed',
-          paused: 'Needs you',
+          paused: 'No recent activity',
         }[agent.status];
     for (const node of document.querySelectorAll('[data-session-label]'))
       node.textContent = indicator?.contains(node) && agent.connected && nameLabel && stateLabel ? `${nameLabel} · ${stateLabel}` : label;
@@ -161,7 +159,7 @@
     const heartbeatStopped = agent.status === 'unresponsive';
     const hint =
       agent.status === 'paused'
-        ? 'No progress was reported. Check your terminal for a permission prompt or other input.'
+        ? 'No progress was reported recently. A long command such as openspec can run for minutes without a word.'
         : heartbeatStopped
           ? 'Longer requests can take a few minutes. The result will appear here when ready. Check your CLI for permissions or other actions waiting for you.'
           : agent.at
@@ -179,7 +177,7 @@
         blocked: 'Blocked',
         working: 'Working',
         waiting: 'Answer needed',
-        paused: 'Paused',
+        paused: 'Quiet',
         unresponsive: running ? 'In progress' : 'No recent update',
         unattached: 'Not attached',
         unavailable: 'Unknown',
@@ -195,7 +193,7 @@
         blocked: 'A request needs attention',
         working: 'Processing your request',
         waiting: 'Waiting for your answer',
-        paused: 'Waiting in your terminal',
+        paused: 'No progress reported recently',
         unresponsive: running ? 'Request in progress; check your CLI if it pauses' : 'No recent agent heartbeat',
         unattached: 'No coding session connected',
         unavailable: 'Connection status unavailable',
@@ -294,7 +292,7 @@
     text(
       'session-current-state',
       status === 'paused'
-        ? 'Paused · check terminal'
+        ? 'No recent activity'
         : active?.status === 'awaiting-input'
           ? 'Answer needed'
           : stalled
@@ -306,7 +304,7 @@
     text(
       'session-current-hint',
       status === 'paused'
-        ? 'No progress was reported. Check your terminal for a permission prompt or another answer.'
+        ? 'No progress was reported recently. A long command may still be running; check your terminal only if it stays quiet.'
         : active?.status === 'awaiting-input'
           ? active.question
             ? 'Answer below to continue this request.'
@@ -344,7 +342,7 @@
         : status === 'unavailable'
           ? 'Could not read the connection status. Check the local server, then refresh.'
           : status === 'paused'
-            ? 'No progress was reported. Check your terminal for a permission prompt or another answer, then continue this session.'
+            ? 'No progress was reported recently. A long command may still be running; check your terminal only if it stays quiet, then continue this session.'
             : stalled
               ? 'This can take a few minutes. Results appear here when ready. Check your CLI for permissions or other actions waiting for you.'
               : status === 'blocked'
@@ -367,27 +365,18 @@
       else date.removeAttribute('datetime');
     }
     const approval = agent.approval,
-      approvalPending = approval?.status === 'pending',
-      paused = status === 'paused';
-    const decidedAt = Number(approval?.resolvedAt),
-      recentDecision = Number.isFinite(decidedAt) && decidedAt > 0 && Date.now() - decidedAt < 30000;
-    if (!paused) dismissedPause = '';
-    const pauseKey = paused ? `${agent.queue?.active?.id || ''}:${Number(agent.quietSince) || ''}` : '';
-    const showPaused = paused && !recentDecision && dismissedPause !== pauseKey;
+      approvalPending = approval?.status === 'pending';
     const attentionHost = document.getElementById('agent-attention');
     if (attentionHost) {
-      const visible = Boolean(approvalPending || showPaused);
+      const visible = Boolean(approvalPending);
       const appearing = visible && attentionHost.hidden;
       attentionHost.hidden = !visible;
-      attentionHost.dataset.state = approvalPending ? 'approval' : 'paused';
+      attentionHost.dataset.state = 'approval';
       attentionHost.dataset.approval = approvalPending ? approval.id : '';
       attentionHost.dataset.job = agent.queue?.active?.id || '';
       if (visible) {
-        const quiet = Number(agent.quietSince),
-          quietFor = Number.isFinite(quiet) ? Date.now() - quiet : 0;
-        const minutes = Math.max(1, Math.round(quietFor / 60000));
         text('agent-attention-name', nameLabel || 'Your agent');
-        text('agent-attention-kind', approvalPending ? 'Permission request' : 'No recent activity');
+        text('agent-attention-kind', 'Permission request');
         const timer = document.getElementById('agent-attention-timer');
         const expiresAt = Number(approval?.expiresAt);
         if (timer) {
@@ -411,13 +400,11 @@
                 return [node];
               }),
             );
-          else heading.textContent = `${nameLabel || 'Your agent'} ${approvalPending ? 'needs permission' : 'paused'}`;
+          else heading.textContent = `${nameLabel || 'Your agent'} needs permission`;
         }
         text(
           'agent-attention-detail',
-          approvalPending
-            ? approval.summary || `${approval.tool || 'A tool call'} is waiting for your decision before it can run.`
-            : `No progress for ${minutes} minute${minutes === 1 ? '' : 's'}. It may be waiting for a permission prompt or another answer in the terminal.`,
+          approval.summary || `${approval.tool || 'A tool call'} is waiting for your decision before it can run.`,
         );
         const body = document.getElementById('agent-attention-command');
         if (body) body.textContent = approvalPending ? approval.raw || approval.detail || '' : '';
@@ -453,15 +440,6 @@
       }
     }
     lastApprovalKey = approvalKey;
-    if (showPaused && previousStatus !== 'paused') {
-      const message = `${nameLabel || 'Your agent'} paused. Check your terminal for a permission prompt.`;
-      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
-      if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-        try {
-          new Notification('Spequi', { body: message, tag: 'spequi-paused' });
-        } catch {}
-      }
-    }
   }
   function synchronizeTimer() {
     const timer = document.getElementById('agent-attention-timer');
@@ -515,29 +493,6 @@
       await refresh();
     } finally {
       for (const button of buttons) if (button.isConnected) button.disabled = false;
-    }
-  }
-  async function cancelStalled(button) {
-    const id = document.getElementById('agent-attention')?.dataset.job;
-    if (!id || button.disabled) return;
-    button.disabled = true;
-    try {
-      const response = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'The request could not be ended.');
-      dismissedPause = '';
-      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Request ended. The queue is free.' } }));
-      document.dispatchEvent(new window.CustomEvent('workspace-updated'));
-    } catch (error) {
-      document.dispatchEvent(
-        new window.CustomEvent('spequi-toast', { detail: { message: error.message || 'The request could not be ended.' } }),
-      );
-    } finally {
-      if (button.isConnected) button.disabled = false;
-      await refresh();
     }
   }
   function confirmAutoApprove() {
@@ -768,21 +723,6 @@
     if (approvalChoice) {
       const remember = approvalChoice.matches('[data-approval-always]');
       void decide(remember ? 'allow' : approvalChoice.matches('[data-approval-allow]') ? 'allow' : 'deny', remember);
-      return;
-    }
-    if (event.target.closest('[data-attention-requests]')) {
-      document.querySelector('.topbar [data-requests-toggle]')?.click();
-      return;
-    }
-    if (event.target.closest('[data-attention-dismiss]')) {
-      const host = document.getElementById('agent-attention');
-      dismissedPause = current?.status === 'paused' ? `${current.queue?.active?.id || ''}:${Number(current.quietSince) || ''}` : '';
-      if (host) host.hidden = true;
-      return;
-    }
-    const attentionCancel = event.target.closest('[data-attention-cancel]');
-    if (attentionCancel) {
-      void cancelStalled(attentionCancel);
       return;
     }
     const mcpRefresh = event.target.closest('[data-mcp-refresh]');

@@ -408,7 +408,7 @@ export async function agentStatus(root, { jobs } = {}) {
     queue.message = queue.active.origin
       ? 'The local preview worker stopped. End the interrupted request to continue.'
       : paused
-        ? 'The agent has not reported progress. It may be waiting for a permission prompt in its terminal.'
+        ? 'The agent has not reported progress recently. A long command may still be running; check its terminal only if it stays quiet.'
         : 'An earlier agent owns the active request. Stop that agent, then end the stalled request before continuing.';
   const ready = connected && state?.pollingUntil > Date.now() && queue.status !== 'blocked' && !stalled;
   const status = paused

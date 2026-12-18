@@ -39,7 +39,7 @@ const workingLabel = {
 };
 const feedback = '<div data-lifecycle-feedback role="status" aria-live="polite"></div>';
 const questionIcon =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17h.01M9.1 9a3 3 0 1 1 4.6 2.5c-.9.6-1.7 1.2-1.7 2.5"/><circle cx="12" cy="12" r="9"/></svg>';
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.1 9a3 3 0 1 1 4.6 2.5c-.9.6-1.7 1.2-1.7 2.5"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>';
 const isWaiting = (job, item) => job.status === 'awaiting-input' && !item.answeredAt && item.id === job.questions.at(-1).id;
 export function question(job, item) {
   const id = e(item.id),

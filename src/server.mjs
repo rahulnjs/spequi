@@ -1,4 +1,4 @@
-import { publishPlan, requestCommitMessage } from './plan-git.mjs';
+import { publishPlan, requestCommitMessage, planGitInfo, headPullRequest } from './plan-git.mjs';
 import { saveReviewImage, readReviewImage } from './review-images.mjs';
 import http from 'node:http';
 import * as fs from 'node:fs/promises';
@@ -80,7 +80,14 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   const jobReader = createJobReader(root);
   let broadcast = () => {},
     closed = false;
-  const state = createWorkspaceState(root, { check: readinessCheck, changed: (change) => broadcast('readiness', { change }) });
+  const state = createWorkspaceState(root, {
+    check: readinessCheck,
+    git: async (selected) => {
+      const [info, pullRequest] = await Promise.all([planGitInfo(root, selected), headPullRequest(root)]);
+      return { ...info, pullRequest };
+    },
+    changed: (change) => broadcast('readiness', { change }),
+  });
   let origin, wss;
   const permissions = createPermissions(root, { changed: () => broadcast('permission'), watching: () => Boolean(wss?.clients.size) });
   // The waiting permission request travels with the agent status, so every page shows the same card.
@@ -377,6 +384,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           agent,
           refresh,
           getReadiness: (_root, change) => warmCache.get(change) ?? state.readiness(change),
+          getGitInfo: (change, selected) => state.gitInfo(change, selected),
         });
         return send(
           response,
