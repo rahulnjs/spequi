@@ -125,7 +125,7 @@ test('changed-section Markdown retains references, escapes unsafe content and le
 
 test('Studio mode swaps request native sidebar preservation and remember the previous mode location', async () => {
   const { document, window } = parseHTML('<nav class="workspace-modes"><a data-workspace-mode="review"></a><a data-workspace-mode="build"></a></nav><div id="workspace" data-change="flow" data-view="preview" data-workspace-mode="review" data-refresh-url="/?change=flow&view=preview&file=app.mjs"><aside id="navigation"><form class="search"><input name="view" value="preview"></form><div data-preview-navigation>Files</div></aside></div>');
-  vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, location: { href: 'http://localhost/?change=flow&view=preview&file=app.mjs' } });
+  vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, setInterval: () => 0, clearInterval() {}, location: { href: 'http://localhost/?change=flow&view=preview&file=app.mjs' } });
   document.querySelector('#navigation').scrollTop = 177;
   document.dispatchEvent(new window.Event('htmx:beforeRequest'));
   const event = new window.Event('htmx:beforeSwap');
@@ -237,7 +237,7 @@ test('Studio reveals new questions from the beginning and preserves reading posi
     return thread;
   };
   const thread = geometry();
-  vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, location: { href: 'http://localhost/?change=flow&view=studio' } });
+  vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, setInterval: () => 0, clearInterval() {}, location: { href: 'http://localhost/?change=flow&view=studio' } });
   assert.equal(thread.scrollTop, 182);
   assert.equal(active, undefined); // Receiving a question must not steal typing focus.
   document.querySelector('[data-studio-expand]').click();
@@ -315,7 +315,7 @@ test('Build Files trigger focuses the selected file without a filter and preserv
   window.HTMLElement.prototype.scrollIntoView = function() { scrolled = this.id; };
   window.matchMedia = () => ({ matches: true });
   class Socket { addEventListener() {} }
-  const context = { document, window, URL, URLSearchParams, location: { href: 'http://localhost/', pathname: '/', search: '', protocol: 'http:', host: 'localhost' }, localStorage: { getItem() {}, setItem() {} }, WebSocket: Socket, fetch: async () => ({ ok: true, json: async () => ({}) }), setTimeout: () => 1, clearTimeout() {} };
+  const context = { document, window, URL, URLSearchParams, setInterval: () => 0, clearInterval() {}, location: { href: 'http://localhost/', pathname: '/', search: '', protocol: 'http:', host: 'localhost' }, localStorage: { getItem() {}, setItem() {} }, WebSocket: Socket, fetch: async () => ({ ok: true, json: async () => ({}) }), setTimeout: () => 1, clearTimeout() {} };
   vm.runInNewContext(await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'), context);
   vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), context);
   const refresh = new window.Event('htmx:beforeSwap');refresh.detail = { xhr: { status: 200 }, serverResponse: content() };document.dispatchEvent(refresh);
@@ -411,7 +411,7 @@ test('Build planning omits the duplicate document row for both existing and newl
 
 test('sidebar draft and existing-change links retain separate destinations without a mode switch', async () => {
   const { document, window } = parseHTML('<div id="workspace" data-change="draft-change" data-view="studio" data-workspace-mode="build" data-refresh-url="/?change=draft-change&view=studio"><aside id="navigation"><a class="change-link draft-link" href="/?view=studio&new=1&draft=saved">Draft</a><a class="change-link" href="/?change=existing&view=rendered">Existing</a></aside><section id="studio" data-stage="shape" data-pane="document"><div id="studio-thread"></div></section></div>');
-  vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, location: { href: 'http://localhost/?change=draft-change&view=studio' } });
+  vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, setInterval: () => 0, clearInterval() {}, location: { href: 'http://localhost/?change=draft-change&view=studio' } });
   const links = [...document.querySelectorAll('#navigation a')].map(link => new URL(link.getAttribute('href'), 'http://localhost'));
   assert.equal(links[0].searchParams.get('draft'), 'saved'); assert.equal(links[0].searchParams.get('new'), '1');
   assert.equal(links[1].searchParams.get('view'), 'rendered');

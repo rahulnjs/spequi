@@ -462,7 +462,7 @@
         const open = [...thread.querySelectorAll('details[open][id]')].map((item) => item.id);
         thread.innerHTML = result.thread;
         for (const id of open) document.getElementById(id)?.setAttribute('open', '');
-        thread.scrollTop = nearBottom && !thread.querySelector('.planning-card') ? thread.scrollHeight : scroll;
+        thread.scrollTop = nearBottom ? thread.scrollHeight : scroll;
         if (focused) document.getElementById(focused.id)?.focus({ preventScroll: true });
         document.dispatchEvent(new window.CustomEvent('studio-thread-updated'));
         tick();

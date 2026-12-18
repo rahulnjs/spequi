@@ -80,48 +80,53 @@
 .plan-file-list > li + li {
   border-top: 1px solid var(--line);
 }
-.plan-file-list > li > a,
 .plan-file-list > li > div {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 41px;
-}
-.plan-file-list > li > a:hover {
-  background: var(--panel);
+  min-height: 40px;
+  padding: 8px 4px;
 }
 .plan-file-list svg {
   width: 15px;
   height: 15px;
   color: var(--muted);
 }
-.plan-file-list > li > a > svg:last-child {
-  width: 12px;
-  height: 12px;
-  margin-left: auto;
-}
 .plan-file-copy {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
   align-items: baseline;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
   flex: 1;
 }
 .plan-file-copy strong {
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.plan-file-copy small {
-  font-size: 10px;
-  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
+  font-weight: 550;
 }
-.plan-file-ignored {
-  display: block;
-  font-size: 10px;
+.plan-file-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+.plan-file-state {
+  flex: none;
+  width: 58px;
+  padding: 2px 0;
+  border-radius: 4px;
+  background: var(--green-bg);
+  color: var(--green);
+  text-align: center;
+  font-size: 10.5px;
+}
+.plan-file-state.ignored {
+  background: var(--rail);
+  color: var(--muted);
 }
 .plan-files-empty {
   margin: 8px 0 0;
@@ -131,8 +136,9 @@
 }
 .plan-message-heading {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 .plan-message-heading label {
   font-size: 13px;
@@ -141,12 +147,19 @@
 .plan-message-heading form {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
+  margin: 0;
 }
 .plan-generate-message {
-  gap: 6px;
-  font-size: 11px;
-  background: var(--surface);
+  min-height: 26px;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.plan-generate-message:hover:not(:disabled) {
+  background: var(--rail);
+  color: var(--accent-text);
 }
 .plan-publish #plan-publish-form {
   display: grid;
@@ -181,12 +194,13 @@
 .plan-publish-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-top: 12px;
 }
 .plan-publish-actions > .button {
   flex-shrink: 0;
+  margin-left: auto;
   gap: 7px;
 }
 .plan-git-details {
@@ -374,8 +388,8 @@
   color: var(--accent-text);
 }
 .plan-generate-message svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 .plan-generate-message.busy svg {
   animation: plan-generate 1.2s linear infinite;
@@ -391,12 +405,12 @@
   }
 }
 .plan-publish-actions > p {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: none;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1 1 200px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 0;
+  max-width: 34ch;
 }
 .plan-publish-actions > p > svg {
   flex: none;
@@ -411,4 +425,22 @@
   .plan-message-heading label {
     line-height: 44px;
   }
+}
+
+.plan-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  font-size: 11px;
+  font-weight: 500;
+}
+.plan-branch svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
 }

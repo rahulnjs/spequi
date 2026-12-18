@@ -176,7 +176,7 @@ test('drafts resume saved ideas, bind one planning request, and never delete unr
   assert.equal(first.job.id, again.job.id); assert.equal((await listDrafts(root))[0].creationId, first.job.id);
   const reopened = parseHTML(await (await fetch(viewer.origin + `/?view=studio&new=1&draft=${draft.id}`)).text()).document;
   assert.equal(reopened.querySelector('[data-create-spec]'), null, 'A submitted draft must reopen its request, not its editable idea form');
-  assert.ok(reopened.getElementById(`studio-job-${first.job.id}`));
+  assert.ok(reopened.querySelector(`#studio-cancel-${first.job.id}`));
   await assert.rejects(deleteDraft(root, draft.id), /active request/);
   const claimed = await claimNext(root, 'Agent'); await put(root, 'openspec/changes/new-feature/proposal.md', '# Partial plan\n'); await updateJob(root, claimed.id, claimed.claimToken, 'fail', 'Stopped part way through planning');
   html = await (await fetch(viewer.origin + `/?change=new-feature&view=studio&draft=${draft.id}`)).text(); assert.match(html, /Partial plan/);

@@ -8,7 +8,7 @@ import { documentHash, artifactReviewID, listComments, isCommentableArtifact } f
 import { renderReviewContext } from './review-view.mjs';
 import { renderCreation } from './creation-view.mjs';
 import { renderWorkflow } from './workflow-view.mjs';
-import { conversation, planningCard } from './conversation-view.mjs';
+import { conversation, jobQuestions } from './conversation-view.mjs';
 
 const stages = [
   ['shape', 'Plan'],
@@ -36,7 +36,7 @@ function documentDescription(text = '') {
 export async function renderStudio({ root, selected, jobs, agent, params = {}, changes = [], draft, getReadiness }, helpers) {
   const { icon, link, badge } = helpers;
   if (!selected)
-    return renderCreation({ jobs, params, agent, changes, draft }, { ...helpers, card: (job) => planningCard(job, agent, helpers.icon) });
+    return renderCreation({ jobs, params, agent, changes, draft }, { ...helpers, renderQuestions: jobQuestions });
   const state = await lifecycleState(root, selected.id, { jobs, selected, getReadiness });
   const stage = stages.some(([id]) => id === params.stage) ? params.stage : 'shape';
   const base = {
@@ -58,31 +58,35 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
     footer = '',
     selectedPlan = '',
     followComplete = false,
-    planningReview = '',
-    pushBack = '';
+    planningReview = '';
   if (stage === 'shape') {
     const versions = await planVersions(root, selected, jobs);
     const current = versions.current?.documents || {},
       previous = versions.previous?.documents || {};
     const documents = [...new Set([...Object.keys(current), ...Object.keys(previous)])];
+    // When planVersions snapshot is empty (e.g. right after a new spec is created before the first capture),
+    // fall back to the change's actual file list so the initial document renders and navigation works.
+    const fileNames = documents.length ? documents : (selected.files || []).map((f) => f.split('/').at(-1));
     const following = state.jobs.find(
       (job) => job.id === params.follow && ['plan-next', 'propose'].includes(job.action) && job.status === 'completed',
     );
     const followedFile =
       following && versions.current?.hash === following.planAfter?.hash
-        ? documents.find((name) => !(name in previous)) || documents.find((name) => current[name] !== previous[name])
+        ? fileNames.find((name) => !(name in previous)) ||
+          fileNames.find((name) => {
+            const path = selected.files.find((f) => f.endsWith('/' + name));
+            return current[path] !== previous[path];
+          }) ||
+          ''
         : '';
     followComplete = Boolean(following && state.readiness);
-    // A finished plan opens on its tasks; pushing is a separate, explicit Review step.
-    const tasks = state.readiness?.planningComplete && (following || !params.plan) && documents.find((name) => name === 'tasks.md');
     const file =
-      tasks ||
       followedFile ||
-      (documents.includes(params.plan)
+      (fileNames.includes(params.plan)
         ? params.plan
         : params.created === '1'
-          ? documents.find((name) => name === 'proposal.md') || documents[0]
-          : documents.find((name) => name.startsWith('specs/')) || documents[0]);
+          ? fileNames.find((name) => name === 'proposal.md') || fileNames[0]
+          : fileNames.find((name) => name.startsWith('specs/')) || fileNames[0]);
     selectedPlan = file || '';
     const changes = versions.previous ? planChanges(previous, current) : [];
     const newSpec = params.created === '1';
@@ -92,9 +96,9 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
         .filter((item) => item.status !== 'skipped')
         .map((item) => {
           const paths = state.readiness.artifactPaths[item.id]?.existingOutputPaths || [];
-          return documents.filter((name) => paths.some((output) => output.replaceAll('\\', '/').endsWith('/' + name)));
+          return fileNames.filter((name) => paths.some((output) => output.replaceAll('\\', '/').endsWith('/' + name)));
         })
-        .find((files) => files.includes(file)) || documents;
+        .find((files) => files.includes(file)) || fileNames;
     const fileHint = files.every((name) => name.startsWith('specs/'))
       ? 'OpenSpec stores each capability in specs/<capability>/spec.md. Select one to review its requirement changes and scenarios.'
       : 'OpenSpec separates proposals, design, tasks, and capability specs. Select a document to review that part of the plan.';
@@ -143,19 +147,29 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
       : `${notice}<div class="studio-empty"><h1>Plan this change</h1><p>Create the next artifact or generate the full plan, then revise it in the conversation.</p></div>`;
     footer = state.error
       ? action('refresh', 'Retry readiness', true)
-      : !state.readiness?.planningComplete
-        ? action('plan-next', state.readiness?.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true)
-        : action('finish-planning', 'Finish planning', true);
+      : !state.readiness
+        ? ''
+        : !state.readiness.planningComplete
+          ? action('plan-next', state.readiness.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true)
+          : action('finish-planning', 'Finish planning', true);
     canvas += `<details class="studio-more" id="studio-planning-tools"><summary>Planning actions</summary><div class="studio-actions">${action('plan-next')}${action('propose')}${action('refresh', 'Refresh readiness')}</div></details>`;
-    if (state.readiness?.planningComplete && !selected.archived)
-      footer = stageLink(`Review ${icon('arrow')}`, { stage: 'shape', plan: 'publish' }, 'button primary');
-    if (state.readiness?.planningComplete && params.plan === 'publish' && !following) {
-      pushBack = stageLink('Back to tasks', { stage: 'shape', plan: documents.includes('tasks.md') ? 'tasks.md' : documents[0] }, 'button');
+    const showPush = state.readiness?.planningComplete && !following && (!params.plan || params.plan === 'publish');
+    if (showPush) {
       selectedPlan = 'publish';
       toolbar = '';
       planningReview = '';
       canvas = `<section class="studio-plan-ready" aria-labelledby="studio-plan-ready-title"><h1 id="studio-plan-ready-title">Push spec files</h1><p>Keep your proposal, specs, design and tasks together in your Git repository.</p>${await renderPlanGit(root, selected, Boolean(state.pending), icon, true)}</section>`;
-      footer = action('finish-planning', 'Finish planning');
+      footer = state.building
+        ? action('finish-planning', 'Finish planning')
+        : link(
+            'Review the plan',
+            {
+              change: selected.id,
+              view: 'rendered',
+              doc: selected.files.find((file) => file.endsWith('/proposal.md')) || selected.files[0],
+            },
+            'button primary',
+          );
     }
   } else {
     ({ canvas, footer } = await renderWorkflow({ root, selected, state }, { icon, link, badge, action }));
@@ -172,6 +186,6 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
     header,
     plan: selectedPlan,
     followComplete,
-    content: `<section class="studio" id="studio" data-studio data-readiness-pending="${!selected.archived && !state.readiness && !state.error}" data-awaiting-input="${latestQuestion}" data-stage="${stage}" data-pane="${base.pane}"><nav class="studio-mobile-panes" aria-label="Studio panes"><button type="button" data-studio-pane="document" aria-pressed="${base.pane === 'document'}">Document</button><button type="button" data-studio-pane="conversation" aria-pressed="${base.pane === 'conversation'}">Conversation${latestQuestion ? ' · Answer needed' : ''}</button></nav><div class="studio-body" id="studio-body"><section class="studio-canvas" aria-label="${e(stages.find(([id]) => id === stage)[1])} canvas">${toolbar ? `<div class="studio-canvas-toolbar">${toolbar}</div>` : ''}<div class="studio-canvas-body" id="studio-canvas-body">${canvas}</div></section><aside class="studio-conversation" aria-label="Change conversation"><header><div><h2>Conversation</h2><span data-lifecycle-agent-caption>${latestQuestion ? 'Your answer is needed' : agent.connected ? 'Same agent session' : 'Requests wait for your agent'}</span></div><button type="button" class="button studio-expand" data-studio-expand aria-expanded="false" aria-controls="studio-body">${icon('panel')}<span data-studio-expand-label>Expand conversation</span></button></header>${planningReview ? `<details class="studio-review" id="studio-review"><summary>${icon('comment')}Planning comments</summary>${planningReview}</details>` : ''}<div class="studio-thread" id="studio-thread">${conversation(state.jobs, agent, icon)}</div>${composer}</aside></div><footer class="studio-footer"><div>${pushBack && !state.pending ? pushBack : footer.includes('plan=publish') ? '<strong>Your plan is ready</strong><span>Check the tasks, then review the spec files before pushing.</span>' : `<strong>${latestQuestion ? 'Reply in the conversation to continue' : stage === 'shape' || state.building ? 'Finish planning to open Review' : selected.archived ? 'This change is archived' : 'Finish at your own pace'}</strong><span ${latestQuestion ? 'hidden' : ''}>${state.pending ? 'The current request and its progress stay in the conversation.' : stage === 'shape' || state.building ? 'Planning documents are ready when all required artifacts have been created.' : 'Validation and verification are optional, separate actions.'}</span>`}</div>${latestQuestion ? '<button type="button" class="button primary" data-studio-question-jump>Answer question</button>' : footer}<div class="studio-footer-feedback" id="studio-action-feedback" role="status" aria-live="polite"></div></footer></section>`,
+    content: `<section class="studio" id="studio" data-studio data-readiness-pending="${!selected.archived && !state.readiness && !state.error}" data-awaiting-input="${latestQuestion}" data-stage="${stage}" data-pane="${base.pane}"><nav class="studio-mobile-panes" aria-label="Studio panes"><button type="button" data-studio-pane="document" aria-pressed="${base.pane === 'document'}">Document</button><button type="button" data-studio-pane="conversation" aria-pressed="${base.pane === 'conversation'}">Conversation${latestQuestion ? ' · Answer needed' : ''}</button></nav><div class="studio-body" id="studio-body"><section class="studio-canvas" aria-label="${e(stages.find(([id]) => id === stage)[1])} canvas">${toolbar ? `<div class="studio-canvas-toolbar">${toolbar}</div>` : ''}<div class="studio-canvas-body" id="studio-canvas-body">${canvas}</div></section><aside class="studio-conversation" aria-label="Change conversation"><header><div><h2>Conversation</h2><span data-lifecycle-agent-caption>${latestQuestion ? 'Your answer is needed' : agent.connected ? 'Same agent session' : 'Requests wait for your agent'}</span></div><button type="button" class="button studio-expand" data-studio-expand aria-expanded="false" aria-controls="studio-body">${icon('panel')}<span data-studio-expand-label>Expand conversation</span></button></header>${planningReview ? `<details class="studio-review" id="studio-review"><summary>${icon('comment')}Planning comments</summary>${planningReview}</details>` : ''}<div class="studio-thread" id="studio-thread">${conversation(state.jobs, agent, icon)}</div>${composer}</aside></div><footer class="studio-footer"><div><strong>${latestQuestion ? 'Reply in the conversation to continue' : stage === 'shape' || state.building ? 'Finish planning to open Review' : selected.archived ? 'This change is archived' : 'Finish at your own pace'}</strong><span ${latestQuestion ? 'hidden' : ''}>${state.pending ? 'The current request and its progress stay in the conversation.' : stage === 'shape' || state.building ? 'Planning documents are ready when all required artifacts have been created.' : 'Validation and verification are optional, separate actions.'}</span></div>${latestQuestion ? '<button type="button" class="button primary" data-studio-question-jump>Answer question</button>' : footer}<div class="studio-footer-feedback" id="studio-action-feedback" role="status" aria-live="polite"></div></footer></section>`,
   };
 }

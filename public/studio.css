@@ -1264,30 +1264,6 @@
   margin-top: 0;
   padding-top: 0;
 }
-.studio-idea-form label,
-.studio-generation legend {
-  display: block;
-  font-size: 13px;
-  font-weight: 550;
-  margin: 0 0 8px;
-}
-.studio-idea-form textarea,
-.studio-idea-form input:not([type='radio'], [type='hidden']) {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 12px 14px;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.65;
-  background: var(--surface);
-  color: var(--text);
-}
-.studio-idea-form textarea {
-  min-height: 130px;
-  resize: vertical;
-}
 .studio-generation legend {
   margin-bottom: 12px;
 }
@@ -1382,11 +1358,6 @@
   font-size: 11px;
 }
 @media (max-width: 760px) {
-  .studio-idea-form textarea,
-  .studio-idea-form input:not([type='radio'], [type='hidden']),
-  .studio-creation-thread .studio-question textarea {
-    font-size: 16px;
-  }
   .studio-creation .studio-footer > .button {
     width: 100%;
     min-height: 44px;
@@ -1594,12 +1565,12 @@
   border-radius: 4px;
 }
 .session-indicator[data-session-state='working'] i {
-  width: 6px;
-  height: 6px;
-  background: none;
-  border: 1px solid var(--line);
-  border-top-color: var(--accent);
-  animation: studio-working 1s linear infinite;
+  background: var(--accent);
+  animation: studio-breathe 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+.session-indicator[data-session-state='waiting'] i,
+.session-indicator[data-session-state='paused'] i {
+  background: #a28540;
 }
 .session-indicator[data-session-state='unresponsive']:hover {
   background: var(--rail);
@@ -1608,6 +1579,17 @@
 @keyframes studio-working {
   to {
     transform: rotate(360deg);
+  }
+}
+@keyframes studio-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1953,79 +1935,23 @@
     width: 36px;
   }
 }
+@keyframes creation-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+  55% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
 
 /* Live planning request card. */
-.studio-creation .studio-creation-thread {
-  padding: 32px 20px;
-  justify-content: safe center;
-}
 .studio-creation-thread > .studio-exchange {
   width: 100%;
   max-width: 700px;
   margin: 0 auto;
-}
-.planning-card[data-state='quiet'] .planning-state,
-.planning-card[data-state='failed'] .planning-state {
-  background: var(--red-bg);
-  color: var(--red);
-}
-.planning-reason p {
-  margin: 4px 0 0;
-  line-height: 1.6;
-}
-.planning-card .studio-question {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.planning-card .studio-question-text {
-  max-width: none;
-  margin: 0 0 14px;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.75;
-}
-.planning-card .studio-choice {
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  margin-bottom: 8px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.planning-card .studio-question [type='submit'] {
-  display: block;
-  min-height: 36px;
-  margin-left: auto;
-}
-.planning-answers > .studio-question {
-  margin-top: 14px;
-}
-.planning-request summary {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  list-style: none;
-  cursor: pointer;
-}
-.planning-request p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.planning-request:not([open]) .planning-toggle > span + span,
-.planning-request[open] .planning-toggle > span:first-child {
-  display: none;
-}
-@media (max-width: 760px) {
-  .studio-creation .studio-creation-thread {
-    padding: 16px 12px;
-  }
 }
 
 .studio-review {
@@ -2288,6 +2214,223 @@
 .studio-history-list .studio-history > summary {
   gap: 10px;
   flex-wrap: wrap;
+}
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  transition:
+    opacity 0.42s cubic-bezier(0.16, 0.84, 0.44, 1),
+    filter 0.42s cubic-bezier(0.16, 0.84, 0.44, 1);
+}
+.boot[hidden] {
+  display: none;
+}
+html[data-boot='dissolved'] .boot {
+  opacity: 0;
+  filter: blur(2px);
+  pointer-events: none;
+}
+.boot-topbar {
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.boot-url {
+  margin-left: auto;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+}
+.boot-main {
+  flex: 1;
+  padding: clamp(46px, 10vh, 96px) clamp(24px, 8vw, 116px) 32px;
+  min-height: 0;
+  overflow: auto;
+}
+.boot-main h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.16;
+  letter-spacing: -0.9px;
+  font-weight: 650;
+  max-width: 16ch;
+}
+.boot-lede {
+  margin: 12px 0 0;
+  max-width: 47ch;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.boot-steps {
+  list-style: none;
+  position: relative;
+  margin: 42px 0 0;
+  padding: 0;
+  max-width: 540px;
+}
+.boot-steps:before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 18px;
+  bottom: 18px;
+  width: 1px;
+  background: var(--line);
+}
+.boot-step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 13px;
+  padding: 12px 0;
+}
+.boot-mark {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+.boot-mark:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.boot-check,
+.boot-dot {
+  display: none;
+  position: relative;
+}
+.boot-check {
+  width: 13px;
+  height: 13px;
+  color: var(--green);
+}
+.boot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
+  animation: studio-breathe 2.6s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+}
+.boot-step[data-boot-state='done'] .boot-mark:before {
+  border-color: transparent;
+  background: var(--green-bg);
+}
+.boot-step[data-boot-state='done'] .boot-check {
+  display: block;
+}
+.boot-step[data-boot-state='active'] .boot-mark:before {
+  border-color: transparent;
+}
+.boot-step[data-boot-state='active'] .boot-dot {
+  display: block;
+}
+.boot-step[data-boot-state='pending'] .boot-label {
+  color: var(--muted);
+}
+.boot-step[data-boot-state='active'] .boot-label:after {
+  content: '…';
+  color: var(--muted);
+}
+.boot-detail {
+  display: none;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.boot-step[data-boot-state='done'] .boot-detail {
+  display: block;
+}
+.boot[data-boot-stalled='true'] .boot-step[data-boot-step='4'] .boot-dot {
+  background: #a28540;
+  box-shadow: 0 0 0 3px #8a6d2f26;
+  animation: none;
+}
+.boot[data-boot-stalled='true'] .boot-step[data-boot-step='4'] .boot-label:after {
+  content: '';
+}
+.boot-stall {
+  margin: 12px 0 0 29px;
+  max-width: 520px;
+}
+.boot-stall[hidden] {
+  display: none;
+}
+.boot-stall strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text);
+}
+.boot-stall p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.boot-skip {
+  display: inline-block;
+  margin: 9px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  min-height: 0;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.boot-skip:hover {
+  background: none;
+  color: var(--text);
+}
+.boot-foot {
+  height: 35px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 24px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 10px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .boot-topbar {
+    padding: 0 15px;
+  }
+  .boot-main {
+    padding: 34px 20px 24px;
+  }
+  .boot-foot {
+    padding: 0 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot,
+  .boot-dot {
+    animation: none;
+    transition: none;
+  }
 }
 /* The comment gutter sits up to 34px left of the text; give it room. */
 .studio-canvas-body:has(.markdown-comment-gutter) {

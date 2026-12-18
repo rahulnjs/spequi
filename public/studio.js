@@ -127,6 +127,15 @@
     if (button)
       (button.querySelector('[data-studio-expand-label]') || button).textContent = expanded ? 'Show document' : 'Expand conversation';
   }
+  function elapsedLabel(ms) {
+    return ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+  }
+  function synchronizeElapsed() {
+    for (const node of document.querySelectorAll('[data-elapsed][data-elapsed-live]')) {
+      const started = Date.parse(node.dataset.elapsed);
+      if (Number.isFinite(started)) node.textContent = elapsedLabel(Date.now() - started);
+    }
+  }
   function initialize() {
     if (!workspace()) return;
     if (workspace().dataset.creationComplete === 'true' || workspace().dataset.artifactFollowComplete === 'true')
@@ -170,6 +179,7 @@
     if (thread) thread.scrollTop = question ? place?.thread || 0 : !place || place.bottom ? thread.scrollHeight : place.thread;
     synchronizeExpansion();
     synchronizePane();
+    synchronizeElapsed();
     if (question && (!place || place.question !== question.dataset.studioQuestion)) revealQuestion(studio);
     if (pendingFileNavigation) {
       const requested = pendingFileNavigation;
@@ -326,5 +336,6 @@
       change?.focus();
     }
   });
+  setInterval(synchronizeElapsed, 1000);
   initialize();
 })();

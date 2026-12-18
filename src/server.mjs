@@ -37,7 +37,7 @@ import { listDrafts, saveDraft, deleteDraft, resumeDraft } from './drafts.mjs';
 import { requestPage, deleteRequest, retryRequest, dismissRequest, inboxState } from './requests.mjs';
 import { checkForUpdate } from './updates.mjs';
 import { viewerVersion } from './project.mjs';
-import { conversation, planningCard } from './conversation-view.mjs';
+import { conversation } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
 import { validateBranch, confirmChangeBranch, saveChangeBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
@@ -281,7 +281,6 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             })),
           );
           const inbox = requestPage(jobs, {}, { agent, dismissed: await inboxState(root) });
-          const creation = !selected && jobs.find((job) => job.id === url.searchParams.get('creation') && job.action === 'start-plan');
           return send(
             response,
             200,
@@ -295,7 +294,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
               attention: inbox.attention,
               inboxCount: inbox.total,
               revision: JSON.stringify(relevant.map((job) => [job.id, job.status])),
-              thread: creation ? planningCard(creation, agent, icon) : conversation(relevant, agent, icon),
+              thread: conversation(relevant, agent, icon),
               drafts: draftStates,
               active: jobs
                 .filter((job) => pendingStatuses.includes(job.status))
