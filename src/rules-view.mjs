@@ -52,11 +52,20 @@ function row(key, when, rules, { target, scope }) {
 
 function ledger(rules, { icon } = {}) {
   const artifacts = rules.artifacts
-    .map((name) => row(`rules › ${name}`, labels[name] || '', rules.list[name], { target: `rules:${name}`, scope: 'shared' }))
+    .map((name) =>
+      row(`rules › ${name}`, labels[name] || '', rules.list[name], {
+        target: `rules:${name}`,
+        scope: 'shared',
+      }),
+    )
     .join('');
   const personal = rules.personal.length
     ? rules.personal.map((text, index) => ruleRow(text, { target: 'personal', scope: 'personal', index })).join('')
-    : emptyRow({ target: 'personal', scope: 'personal', label: 'No personal rule yet.' });
+    : emptyRow({
+        target: 'personal',
+        scope: 'personal',
+        label: 'No personal rule yet.',
+      });
   return `<section class="sec">
   <div class="sec-head"><span class="dot shared"></span><h2>Shared rules</h2><span class="path">${e('openspec/config.yaml')} · committed</span></div>
   ${row('context', 'every artifact', rules.context, { target: 'context', scope: 'shared' })}
@@ -119,15 +128,22 @@ export function renderRulesPage(rules, { icon } = {}) {
 </div>`;
 }
 
-function payloadText(rules) {
+function payloadBlock(rules) {
   const shared = [];
   if (rules.context) shared.push(rules.context);
   for (const name of rules.artifacts) for (const text of rules.list[name] || []) shared.push(text);
   if (rules.operations.apply) shared.push(rules.operations.apply);
   if (rules.operations.archive) shared.push(rules.operations.archive);
   const all = [...shared, ...rules.personal].map((text) => text.replace(/\s+/g, ' ').trim());
-  if (!all.length) return 'Project rules (effective, 0)\nNo rule is set yet.';
-  return `Project rules (effective, ${all.length})\n${all.map((text, index) => `${index + 1}. ${text}${index >= shared.length ? ' [yours]' : ''}`).join('\n')}`;
+  const head = `<p class="payload-head">${e(`Project rules (effective, ${all.length})`)}</p>`;
+  if (!all.length) return `<div class="payload">${head}<p class="payload-rule empty">No rule is set yet.</p></div>`;
+  const rows = all
+    .map(
+      (text, index) =>
+        `<li class="payload-rule"><span class="payload-n">${index + 1}</span><p>${e(text)}</p>${index >= shared.length ? '<span class="payload-tag">yours</span>' : ''}</li>`,
+    )
+    .join('');
+  return `<div class="payload">${head}<ol class="payload-list">${rows}</ol></div>`;
 }
 
 function ago(stamp) {
@@ -142,14 +158,13 @@ function ago(stamp) {
 export function renderRulesSide(rules, { icon } = {}) {
   if (!rules.initialized) return '';
   const saved = rules.updatedAt ? `Last saved ${ago(rules.updatedAt)}` : 'Nothing saved yet';
-  const payload = payloadText(rules);
   return `<section class="inspector-section"><p class="side-eyebrow">Effective for every request</p><div class="side-count"><strong>${rules.counts.effective} ${rules.counts.effective === 1 ? 'rule' : 'rules'}</strong><span>${rules.counts.shared} shared · ${rules.counts.personal} yours</span></div><p class="side-note">Read once, when a request is claimed. An edit here changes the next request, not one already running.</p></section>
   <section class="inspector-section"><p class="side-eyebrow">Rule files</p><div class="file-row"><span>openspec/config.yaml</span><b>Committed</b></div><div class="file-row"><span>.spequi/rules.local.md</span><b>Local</b></div><p class="side-note">Shared rules travel with the repo. Your layer is never committed or pushed.</p></section>
-  <section class="inspector-section"><p class="side-eyebrow">What the agent receives<button type="button" class="side-expand" data-payload-open aria-haspopup="dialog" aria-label="Expand what the agent receives" title="Expand">${icon('expand')}</button></p><div class="payload">${e(payload)}</div><p class="side-note">Composed into the job instruction at claim time.</p></section>
+  <section class="inspector-section"><p class="side-eyebrow">What the agent receives<button type="button" class="side-expand" data-payload-open aria-haspopup="dialog" aria-label="Expand what the agent receives" title="Expand">${icon('expand')}</button></p>${payloadBlock(rules)}<p class="side-note">Composed into the job instruction at claim time.</p></section>
   <section class="inspector-section"><div class="saved-row"><i class="dot"></i>${e(saved)}</div></section>
   <dialog class="payload-dialog" id="payload-dialog" aria-labelledby="payload-dialog-title">
   <div class="rules-dialog-head"><div><h2 id="payload-dialog-title">What the agent receives</h2><p class="rules-dialog-meta">${rules.counts.effective} effective · ${rules.counts.shared} shared · ${rules.counts.personal} yours</p></div><button type="button" class="icon-button" data-payload-close aria-label="Close what the agent receives">${icon('close')}</button></div>
-  <div class="rules-dialog-body"><pre class="payload-full">${e(payload)}</pre></div>
+  <div class="rules-dialog-body">${payloadBlock(rules)}</div>
   <div class="rules-dialog-foot">${icon('privacy')}<span>Read once, when a request is claimed.</span><button type="button" class="button primary" data-payload-close>Done</button></div>
 </dialog>`;
 }

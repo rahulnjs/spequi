@@ -158,6 +158,19 @@ export async function workspace({
 
     return item;
   };
+  const previewNavInner = view === 'preview' ? changedFilesNavigation(preview, params, selected, { link }) : '';
+  const previewNav = (attached) =>
+    `<div data-preview-navigation data-preview-placement="inline"${attached ? ' data-preview-attached' : ''}>${previewNavInner}</div>`;
+  // The selected change carries its changed-files list right under its row.
+  let previewAttached = false;
+  const changeRow = (change) => {
+    const item = navChange(change);
+    if (previewNavInner && item && selected?.id === change.id) {
+      previewAttached = true;
+      return item + previewNav(true);
+    }
+    return item;
+  };
   // Changes waiting on you come first, then working ones; finished ones fold away.
   const urgency = (change) => {
     const statuses = jobs.filter((job) => job.change === change.id && !job.hiddenAt).map((job) => job.status);
@@ -165,11 +178,12 @@ export async function workspace({
   };
   const finished = (change) => changeState(change).complete && urgency(change) === 2;
   const open = active.filter((change) => !finished(change)).sort((a, b) => urgency(a) - urgency(b));
-  const completed = active.filter(finished).map(navChange).join('');
+  const openRows = open.map(changeRow).join('');
+  const completed = active.filter(finished).map(changeRow).join('');
   const completedGroup = completed
     ? `<details class="nav-completed" id="nav-completed" ${query || (selected && active.some((change) => change.id === selected.id && finished(change))) ? 'open' : ''}><summary class="nav-heading"><span>${icon('chevron')}Completed</span><span>${active.filter(finished).length}</span></summary>${completed}</details>`
     : '';
-  const previewNavigation = `<div data-preview-navigation data-preview-placement="inline">${view === 'preview' ? changedFilesNavigation(preview, params, selected, { link }) : ''}</div>`;
+  const previewDetached = previewNavInner && !previewAttached ? previewNav(false) : '';
   const searchContext =
     view === 'studio'
       ? ['stage', 'plan', 'compare', 'pane', 'job', 'file', 'mode', 'wrap', 'new', 'creation', 'created', 'draft']
@@ -195,7 +209,7 @@ export async function workspace({
       );
     })
     .join('');
-  const sidebar = `<aside class="sidebar" id="navigation"><button class="navigation-close" id="navigation-close" aria-controls="navigation" aria-label="Close project navigation">${icon('close')}</button><div class="branch-wrap"><div class="branch-row"><span class="branch-icon" aria-hidden="true">${icon('folder')}</span><span class="branch-copy"><strong class="branch-name">${e(data.name)}</strong><span class="branch-meta">Openspec workspace</span></span>${icon('chevron')}</div></div>${link(`${icon('plus')}New spec`, { view: 'studio', new: '1' }, 'button new-change-link')}<form class="search" action="/" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">${icon('search')}<input type="hidden" name="change" value="${e(selected?.id || '')}"><input type="hidden" name="view" value="${e(view)}"><input type="hidden" name="doc" value="${e(doc || '')}">${searchContext}<input id="search" hx-include="closest form" name="q" placeholder="Find a change…" aria-label="Find a change" value="${e(params.q || '')}" hx-trigger="input changed delay:300ms, search" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true"><kbd>⌘ K</kbd></form><nav class="rail-nav" aria-label="Project navigation"><div data-project-changes><section data-drafts-navigation ${drafts.length ? '' : 'hidden'}><div class="nav-heading"><span>Drafts</span><span data-draft-count>${drafts.length}</span></div><div data-draft-links>${draftLinks}</div></section><div class="nav-heading"><span>Active changes</span><span>${open.length}</span></div>${open.map(navChange).join('') || '<p class="nav-empty">No matching active changes</p>'}${completedGroup}</div>${previewNavigation}<div class="nav-heading separated"><span>Specifications</span><span>${data.specs.length}</span></div>${
+  const sidebar = `<aside class="sidebar" id="navigation"><button class="navigation-close" id="navigation-close" aria-controls="navigation" aria-label="Close project navigation">${icon('close')}</button><div class="branch-wrap"><div class="branch-row"><span class="branch-icon" aria-hidden="true">${icon('folder')}</span><span class="branch-copy"><strong class="branch-name">${e(data.name)}</strong><span class="branch-meta">Openspec workspace</span></span>${icon('chevron')}</div></div>${link(`${icon('plus')}New spec`, { view: 'studio', new: '1' }, 'button new-change-link')}<form class="search" action="/" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true">${icon('search')}<input type="hidden" name="change" value="${e(selected?.id || '')}"><input type="hidden" name="view" value="${e(view)}"><input type="hidden" name="doc" value="${e(doc || '')}">${searchContext}<input id="search" hx-include="closest form" name="q" placeholder="Find a change…" aria-label="Find a change" value="${e(params.q || '')}" hx-trigger="input changed delay:300ms, search" hx-get="/" hx-target="#workspace" hx-swap="outerHTML" hx-push-url="true"><kbd>⌘ K</kbd></form><nav class="rail-nav" aria-label="Project navigation"><div data-project-changes><section data-drafts-navigation ${drafts.length ? '' : 'hidden'}><div class="nav-heading"><span>Drafts</span><span data-draft-count>${drafts.length}</span></div><div data-draft-links>${draftLinks}</div></section><div class="nav-heading"><span>Active changes</span><span>${open.length}</span></div>${openRows || '<p class="nav-empty">No matching active changes</p>'}${completedGroup}${previewDetached}</div><div class="nav-heading separated"><span>Specifications</span><span>${data.specs.length}</span></div>${
     data.specs
       .filter((spec) => !query || spec.id.toLowerCase().includes(query))
       .map((spec) =>
