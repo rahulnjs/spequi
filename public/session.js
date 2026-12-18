@@ -23,9 +23,15 @@
     bootStage = 0,
     bootDone = false,
     bootStalled = false,
-    bootTimer = null;
-  const bootBegin = boot ? performance.now() : 0;
+    bootTimer = null,
+    bootApproval = null,
+    bootApprovalKey = '',
+    bootPausedAt = 0;
+  let bootBegin = boot ? performance.now() : 0;
   let bootTickedAt = bootBegin;
+  function bootApprovalPending() {
+    return Boolean(boot && !bootDone && bootApproval?.status === 'pending');
+  }
   function bootDetails() {
     if (!boot || !bootAgent) return;
     const info = bootAgent.mcps;
@@ -51,6 +57,63 @@
       step.dataset.bootState = index < bootStage ? 'done' : index === bootStage ? 'active' : 'pending';
     }
     bootDetails();
+  }
+  function bootApprovalPaint() {
+    if (!boot) return;
+    const approval = bootApproval,
+      pending = approval?.status === 'pending';
+    const key = pending ? approval.id : '';
+    const appearing = key !== bootApprovalKey;
+    boot.dataset.bootApproval = pending ? 'true' : 'false';
+    const normal = boot.querySelector('[data-boot-default]'),
+      view = boot.querySelector('[data-boot-approval-view]');
+    if (normal) normal.hidden = pending;
+    if (view) view.hidden = !pending;
+    bootApprovalKey = key;
+    if (!pending) return;
+    const name = typeof bootAgent?.agent === 'string' && bootAgent.agent.trim() ? bootAgent.agent.trim() : 'Your agent';
+    const agentName = boot.querySelector('[data-boot-approval-agent]');
+    if (agentName) agentName.textContent = name;
+    const tool = String(approval.tool || '').toLowerCase();
+    const parts = Array.isArray(approval.parts) ? approval.parts.join('').trim() : '';
+    const heading = boot.querySelector('[data-boot-approval-title]');
+    if (heading)
+      heading.textContent =
+        /shell|command|terminal|bash|exec|powershell/.test(tool) || /^(run|execute)\b/i.test(parts)
+          ? 'Run this command?'
+          : 'Allow this request?';
+    const command = boot.querySelector('[data-boot-approval-command]');
+    const detail = approval.summary || approval.raw || approval.detail || '';
+    if (command) {
+      command.textContent = detail;
+      command.hidden = !detail;
+    }
+    const timer = boot.querySelector('[data-boot-approval-timer]');
+    const expiresAt = Number(approval.expiresAt);
+    if (timer) {
+      if (Number.isFinite(expiresAt) && expiresAt > 0) {
+        timer.hidden = false;
+        timer.dataset.expires = String(expiresAt);
+      } else {
+        timer.hidden = true;
+        delete timer.dataset.expires;
+      }
+    }
+    const resume = boot.querySelector('[data-boot-approval-resume]');
+    if (resume) {
+      const labels = [...boot.querySelectorAll('[data-boot-step]')]
+        .slice(0, bootStage)
+        .map((step) => step.querySelector('.boot-label')?.textContent.trim())
+        .filter(Boolean);
+      resume.hidden = !labels.length;
+      resume.textContent = labels.length ? `${labels.join(' · ')} ${labels.length === 1 ? 'is' : 'are'} already done.` : '';
+    }
+    if (appearing) {
+      for (const button of boot.querySelectorAll('[data-boot-approval-allow],[data-boot-approval-deny]')) button.disabled = false;
+      const primary = boot.querySelector('[data-boot-approval-allow]');
+      if (primary && (document.activeElement === document.body || !document.activeElement)) primary.focus({ preventScroll: true });
+    }
+    synchronizeTimer();
   }
   function bootReady(agent) {
     const bootedAt = Number(boot.dataset.bootedAt) || 0,
@@ -78,10 +141,19 @@
   function bootUpdate(agent) {
     if (!boot || bootDone) return;
     bootAgent = agent;
+    const approval = agent.approval?.status === 'pending' ? agent.approval : null;
+    if (approval && !bootApproval) bootPausedAt = performance.now();
+    if (!approval && bootApproval && bootPausedAt) {
+      bootBegin += performance.now() - bootPausedAt;
+      bootPausedAt = 0;
+    }
+    bootApproval = approval;
+    bootApprovalPaint();
     bootDetails();
   }
   function bootTick() {
     if (!boot || bootDone) return;
+    if (bootApprovalPending()) return;
     const now = performance.now();
     if (bootStage < 5 && bootReady(bootAgent)[bootStage] && now - bootTickedAt >= 500) {
       bootStage += 1;
@@ -328,6 +400,10 @@
     }
     const questionDialog = document.getElementById('question-dialog');
     if (questionDialog) {
+      if (!questionDialog.dataset.cancelBound) {
+        questionDialog.dataset.cancelBound = 'true';
+        questionDialog.addEventListener('cancel', (event) => event.preventDefault());
+      }
       const answerKey = question && waiting ? `${active.id}:${question.id}` : '';
       if (answerKey !== questionDialog.dataset.questionKey) {
         questionDialog.dataset.questionKey = answerKey;
@@ -385,9 +461,10 @@
     }
     const approval = agent.approval,
       approvalPending = approval?.status === 'pending';
+    const bootApprovalShown = bootApprovalPending();
     const attentionHost = document.getElementById('agent-attention');
     if (attentionHost) {
-      const visible = Boolean(approvalPending);
+      const visible = Boolean(approvalPending) && !bootApprovalShown;
       const appearing = visible && attentionHost.hidden;
       attentionHost.hidden = !visible;
       attentionHost.dataset.state = 'approval';
@@ -461,22 +538,25 @@
     lastApprovalKey = approvalKey;
   }
   function synchronizeTimer() {
-    const timer = document.getElementById('agent-attention-timer');
-    if (!timer || timer.hidden) return;
-    const expires = Number(timer.dataset.expires),
-      left = expires - Date.now();
-    if (!Number.isFinite(expires) || left <= 0) {
-      timer.hidden = true;
-      return;
+    for (const timer of document.querySelectorAll('#agent-attention-timer, [data-boot-approval-timer]')) {
+      if (!timer || timer.hidden) continue;
+      const expires = Number(timer.dataset.expires),
+        left = expires - Date.now();
+      if (!Number.isFinite(expires) || left <= 0) {
+        timer.hidden = true;
+        continue;
+      }
+      const seconds = Math.ceil(left / 1000);
+      timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`;
     }
-    const seconds = Math.ceil(left / 1000);
-    timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`;
   }
   async function decide(decision, remember = false, auto = false) {
     const approval = current?.approval;
-    const id = document.getElementById('agent-attention')?.dataset.approval || approval?.id;
+    const id = document.getElementById('agent-attention')?.dataset.approval || bootApproval?.id || approval?.id;
     if (!current || approval?.status !== 'pending' || !id) return;
-    const buttons = document.querySelectorAll('[data-approval-allow],[data-approval-deny],[data-approval-always]');
+    const buttons = document.querySelectorAll(
+      '[data-approval-allow],[data-approval-deny],[data-approval-always],[data-boot-approval-allow],[data-boot-approval-deny]',
+    );
     for (const button of buttons) button.disabled = true;
     try {
       const response = await fetch(auto ? '/api/permissions/auto' : `/api/permissions/${encodeURIComponent(id)}`, {
@@ -518,6 +598,10 @@
     const dialog = document.getElementById('auto-approve-dialog');
     const box = document.querySelector('[data-approval-auto]');
     if (!dialog || !box || dialog.open) return;
+    if (!dialog.dataset.cancelBound) {
+      dialog.dataset.cancelBound = 'true';
+      dialog.addEventListener('cancel', (event) => event.preventDefault());
+    }
     dialog.returnValue = 'cancel';
     dialog.showModal();
     dialog.addEventListener(
@@ -742,6 +826,11 @@
     if (approvalChoice) {
       const remember = approvalChoice.matches('[data-approval-always]');
       void decide(remember ? 'allow' : approvalChoice.matches('[data-approval-allow]') ? 'allow' : 'deny', remember);
+      return;
+    }
+    const bootApprovalChoice = event.target.closest('[data-boot-approval-allow],[data-boot-approval-deny]');
+    if (bootApprovalChoice) {
+      void decide(bootApprovalChoice.matches('[data-boot-approval-allow]') ? 'allow' : 'deny');
       return;
     }
     const mcpRefresh = event.target.closest('[data-mcp-refresh]');

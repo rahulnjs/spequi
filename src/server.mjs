@@ -184,6 +184,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           if (operation !== 'log') {
             if (result.action !== 'commit-message') state.invalidate(result.change);
             announce(result);
+            announceRequests();
           }
         } else if (operation === 'list') result = (await jobReader.read()).map(({ claimToken, instructions, ...job }) => job);
         else throw new Error('Unknown agent operation');

@@ -470,6 +470,26 @@
 .creation-steps > li.pending .creation-step-state {
   color: #b7c0cc;
 }
+.creation-steps > li.creation-step-later {
+  grid-template-columns: 18px minmax(0, 1fr);
+  padding: 10px 0 11px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.creation-step-later .creation-step-mark {
+  border-color: #dfe4ed;
+}
+.creation-step-later .creation-step-mark::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #c6cfdb;
+}
+.creation-step-later b {
+  font-weight: 500;
+  color: #4f5c70;
+}
 [data-theme='dark'] .creation-step-state {
   color: #8b94a1;
 }

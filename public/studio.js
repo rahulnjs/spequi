@@ -114,6 +114,10 @@
   function openQuestionDialog(dialog = document.getElementById('question-dialog')) {
     // The dialog lives in the shell and stays empty until a question arrives, so never open it blank.
     if (!dialog?.showModal || dialog.open || dialog.dataset.dismissed === 'true' || !dialog.querySelector('.studio-question')) return;
+    if (!dialog.dataset.cancelBound) {
+      dialog.dataset.cancelBound = 'true';
+      dialog.addEventListener('cancel', (event) => event.preventDefault());
+    }
     dialog.showModal();
     dialog.addEventListener(
       'close',

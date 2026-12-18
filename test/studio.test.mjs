@@ -167,7 +167,8 @@ test('Studio runs the real same-session conversation, revision, preview, apply a
   assert.equal(document.querySelector('.studio-question script'), null);
   assert.equal(document.querySelector('#studio-composer').hasAttribute('hidden'), true);
   assert.equal(document.querySelector('.studio-agent-note'), null);
-  assert.ok(document.querySelector('[data-studio-question-jump]'));
+  // The question modal opens by itself; the footer no longer repeats Answer question.
+  assert.equal(Boolean(document.querySelector('[data-studio-question-jump]')), false);
   assert.equal(document.querySelector('[data-studio-expand]').getAttribute('aria-controls'), 'studio-body');
   assert.equal((await post('/api/lifecycle/actions', { action: 'preview', change: 'flow' })).status, 400);
   const reply = `/api/lifecycle/jobs/${owned.id}/reply`;
@@ -370,8 +371,12 @@ test('running progress stays visible and only an expired owner can release a sta
   assert.equal(document.querySelector('.studio-progress').closest('details'), null);
   assert.equal(document.querySelector('#studio-composer').hidden, true);
   assert.equal(document.querySelector('[data-studio-stalled-action]').hidden, true);
-  assert.ok(document.querySelector('.studio-footer [data-studio-conversation-jump]'));
-  assert.equal(document.querySelector('.studio-footer [data-lifecycle-form]'), null, 'No disabled action with accumulated success messages');
+  assert.equal(document.querySelector('.studio-footer [data-studio-conversation-jump]'), null);
+  assert.equal(
+    document.querySelector('.studio-footer [data-lifecycle-form]'),
+    null,
+    'No disabled action with accumulated success messages',
+  );
   const csrf = document.querySelector('meta[name=csrf-token]').content;
   const cancel = token => fetch(viewer.origin + `/api/jobs/${queued.id}/cancel`, { method: 'POST', headers: { Origin: viewer.origin, 'X-CSRF-Token': token, Accept: 'application/json', 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal((await cancel('invalid')).status, 403);

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 2.1.2 — 2026-12-18
+
+Smoother review flow, safer prompts and a quieter sidebar.
+
+### Improved
+
+- Finishing planning lands on Review, finished requests switch to their artifact at once, and the update note stays on one line.
+- Boot asks for permissions with Allow once / Deny, prompts ignore Esc, and the footer no longer repeats actions.
+- The attached changed-files list is quieter with monospace paths and its own scroll; next-artifact planning stays concise.
+
 ## 2.1.1 — 2026-12-18
 
 Internal Spequi 2.1.1 merged in, published as spequi and @sberspace/spequi.

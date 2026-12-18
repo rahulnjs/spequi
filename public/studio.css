@@ -2462,6 +2462,19 @@ html[data-boot='dissolved'] .boot {
   line-height: 1.7;
   color: var(--muted);
 }
+.boot-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  max-width: 860px;
+}
+.boot-hero-copy {
+  min-width: 0;
+}
+.boot-hero .boot-lede {
+  margin-top: 14px;
+}
 .boot-steps {
   list-style: none;
   position: relative;
@@ -2593,6 +2606,176 @@ html[data-boot='dissolved'] .boot {
   background: none;
   color: var(--text);
 }
+.boot-default[hidden],
+.boot-approval-view[hidden] {
+  display: none;
+}
+.boot-approval-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px;
+  border: 1px solid #ead9b5;
+  border-radius: 999px;
+  background: #fdf3de;
+  color: #8a6d2f;
+  font-size: 11px;
+  font-weight: 550;
+}
+.boot-approval-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8a6d2f;
+}
+.boot-approval-view .boot-hero {
+  margin-top: 18px;
+  align-items: flex-start;
+}
+.boot-approval-view .boot-glyph {
+  width: 72px;
+  height: 72px;
+  stroke-width: 1.65;
+}
+.boot-approval-view .boot-glyph-loop {
+  stroke-width: 1.9;
+}
+.boot-approval {
+  margin-top: 20px;
+  width: min(640px, 100%);
+  padding: 16px 18px 15px;
+  border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  box-shadow: none;
+}
+.boot-approval-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.boot-approval-head strong {
+  font-weight: 550;
+  color: var(--text);
+}
+.boot-approval-head svg {
+  width: 15px;
+  height: 15px;
+}
+.boot-approval-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8a6d2f;
+}
+.boot-approval h2 {
+  margin: 12px 0 10px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  color: var(--text);
+}
+.boot-command {
+  margin: 0;
+  padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--code) 55%, transparent);
+  font-family: 'Fira Code', 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.boot-command[hidden] {
+  display: none;
+}
+.boot-approval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 15px;
+}
+.boot-approval-actions .button {
+  min-height: 29px;
+  padding: 5px 11px;
+  font-size: 10px;
+  border-radius: 5px;
+}
+.boot-approval-actions .button:first-child {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.boot-approval-actions .button.primary {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  color: var(--accent-text);
+}
+.boot-approval-resume {
+  margin: 14px 0 0;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.boot-glyph {
+  --glyph-base: color-mix(in srgb, var(--accent) 22%, transparent);
+  --glyph-hot: color-mix(in srgb, var(--accent) 66%, transparent);
+  --glyph-loop: color-mix(in srgb, var(--accent) 88%, transparent);
+  --glyph-glow: color-mix(in srgb, var(--accent) 42%, transparent);
+  flex-shrink: 0;
+  width: 104px;
+  height: 104px;
+  fill: none;
+  stroke: var(--glyph-base);
+  stroke-width: 1.45;
+}
+.boot-glyph-layer {
+  stroke: var(--glyph-base);
+  animation: boot-glyph-rise 5.4s ease-in-out infinite;
+}
+.boot-glyph-mid {
+  animation-delay: 0.3s;
+}
+.boot-glyph-bot {
+  animation-delay: 0.6s;
+}
+.boot-glyph-loop {
+  stroke: var(--glyph-loop);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-dasharray: 14 86;
+  animation: boot-glyph-run 6s linear infinite;
+  filter: drop-shadow(0 0 3px var(--glyph-glow));
+}
+@keyframes boot-glyph-rise {
+  0%,
+  100% {
+    stroke: var(--glyph-base);
+    transform: translateY(0);
+  }
+  16% {
+    stroke: var(--glyph-hot);
+    transform: translateY(-0.55px);
+  }
+  38% {
+    stroke: var(--glyph-base);
+    transform: translateY(0);
+  }
+}
+@keyframes boot-glyph-run {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 .boot-foot {
   height: 35px;
   flex-shrink: 0;
@@ -2613,13 +2796,23 @@ html[data-boot='dissolved'] .boot {
   .boot-main {
     padding: 34px 20px 24px;
   }
+  .boot-hero {
+    gap: 18px;
+  }
+  .boot-glyph,
+  .boot-approval-view .boot-glyph {
+    width: 64px;
+    height: 64px;
+  }
   .boot-foot {
     padding: 0 15px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .boot,
-  .boot-dot {
+  .boot-dot,
+  .boot-glyph-layer,
+  .boot-glyph-loop {
     animation: none;
     transition: none;
   }

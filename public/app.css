@@ -2969,28 +2969,83 @@ dialog.update-dialog h2 {
   padding: 0 15px 6px;
 }
 [data-preview-navigation][data-preview-attached] {
-  margin: 0 0 2px 6px;
+  margin: 2px 0 2px;
+  padding: 2px 0 0;
 }
 [data-preview-navigation][data-preview-attached] .nav-heading,
 [data-preview-navigation][data-preview-attached] .nav-heading.separated {
-  margin-top: 8px;
-  padding: 2px 4px 8px;
+  display: none;
 }
 [data-preview-navigation][data-preview-attached] .file-filter {
-  padding-left: 4px;
-  padding-right: 4px;
+  position: relative;
+  padding: 0;
+  margin: 0 0 7px;
+}
+[data-preview-navigation][data-preview-attached] .file-filter > svg {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+[data-preview-navigation][data-preview-attached] .file-filter input {
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--rail) 95%, var(--muted));
+  padding: 4px 8px 4px 25px;
 }
 [data-preview-navigation][data-preview-attached] .changed-files-nav {
-  margin-left: 0;
-  margin-right: 0;
+  max-height: 232px;
+  overflow: auto;
+  margin: 0;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 78%, var(--muted)) transparent;
+}
+[data-preview-navigation][data-preview-attached] .changed-files-nav::-webkit-scrollbar {
+  width: 5px;
+}
+[data-preview-navigation][data-preview-attached] .changed-files-nav::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line) 78%, var(--muted));
+  border-radius: 4px;
 }
 [data-preview-navigation][data-preview-attached] .changed-file-link {
-  padding-left: 4px;
-  padding-right: 8px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  margin: 1px 0;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.5;
 }
 [data-preview-navigation][data-preview-attached] .changed-file-link.selected {
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--accent-text);
+}
+[data-preview-navigation][data-preview-attached] .changed-file-name {
+  min-width: 0;
+  font-family: 'Fira Code', 'IBM Plex Mono', monospace;
+  font-size: 9.8px;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+[data-preview-navigation][data-preview-attached] .changed-file-link.selected .changed-file-name {
+  font-weight: 500;
+}
+[data-preview-navigation][data-preview-attached] .file-line-count {
+  line-height: 1.65;
+}
+.nav-separator {
+  height: 1px;
+  background: var(--line);
+  margin: 12px 10px 10px;
 }
 .rail-dock {
   flex-shrink: 0;
@@ -3967,6 +4022,9 @@ button.community-card-link {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (max-width: 760px) {
   .settings-link,

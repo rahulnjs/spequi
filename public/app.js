@@ -393,10 +393,17 @@
     }
   }
   let applyingRequest = null;
-  let refreshTimer, deferTimer;
-  function refresh() {
+  let refreshTimer,
+    refreshForce = false,
+    deferTimer;
+  function refresh(force = false) {
+    refreshForce ||= force;
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshWorkspace, 150);
+    refreshTimer = setTimeout(() => {
+      const forced = refreshForce;
+      refreshForce = false;
+      refreshWorkspace(forced);
+    }, 150);
   }
   // A lost or early update is corrected the next time the server reports request states.
   const unsettled = new Set(['queued', 'running', 'awaiting-input']);
@@ -410,12 +417,17 @@
       return;
     }
     const change = workspace.dataset.change;
-    if (
-      states.some(([id, owner, status]) =>
-        rendered.has(id) ? rendered.get(id) !== status : Boolean(owner) && owner === change && unsettled.has(status),
-      )
-    )
-      refresh();
+    let force = false;
+    const needs = states.some(([id, owner, status]) => {
+      if (rendered.has(id)) {
+        const before = rendered.get(id);
+        if (before === status) return false;
+        if (unsettled.has(before) && ['completed', 'failed'].includes(status)) force = true;
+        return true;
+      }
+      return Boolean(owner) && owner === change && unsettled.has(status);
+    });
+    if (needs) refresh(force);
   }
   function refreshWorkspace(force = false) {
     if (sourcePending.size || navigationRequests || applyingRequest) {
@@ -1171,7 +1183,7 @@
       }
     }
     if (note) {
-      if (info.pending) note.textContent = `Spequi ${info.pending.version} is downloaded. It applies the next time this project starts.`;
+      if (info.pending) note.textContent = `Spequi ${info.pending.version} ready · applies on next start`;
       else if (info.development) note.textContent = `Spequi ${info.current}`;
       else if (info.unavailable) note.textContent = '';
       else if (info.available) note.textContent = `Downloading Spequi ${info.latest}…`;
@@ -1203,6 +1215,39 @@
   });
   toast?.querySelector('[data-update-toast-close]')?.addEventListener('click', hideToast);
   muteInput?.addEventListener('change', () => write(MUTE, muteInput.checked ? 'yes' : 'no'));
+})();
+
+(() => {
+  const panel = document.getElementById('privacy-settings');
+  if (!panel) return;
+  const form = panel.querySelector('[data-consent-form]');
+  const feedback = form?.querySelector('[data-consent-feedback]');
+  const button = form?.querySelector('[type=submit]');
+  if (!form || !feedback || !button) return;
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (form.hasAttribute('aria-busy')) return;
+    form.setAttribute('aria-busy', 'true');
+    button.disabled = true;
+    feedback.textContent = '';
+    try {
+      const response = await fetch('/api/privacy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ choice: new FormData(form).get('choice') }),
+      });
+      if (!response.ok) throw new Error('Could not save your preference. Reload the viewer and retry.');
+      const saved = await response.json();
+      feedback.textContent = saved.choice === 'off' ? 'Saved. No usage events will be sent.' : 'Saved for this project.';
+      document.dispatchEvent(new CustomEvent('spequi-toast', { detail: { message: feedback.textContent } }));
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      form.removeAttribute('aria-busy');
+      button.disabled = false;
+    }
+  });
 })();
 
 (() => {

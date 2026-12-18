@@ -50,7 +50,7 @@ A plain diff shows **what** changed, not **why**.
 - **Works with GigaCode CLI.** No extra model endpoint or provider API key to configure.
 - **Local workspace.** The UI binds to `127.0.0.1`. Browsing and offline analysis do not upload source. Your attached agent may send source to its provider; optional model generation sends selected context to your configured endpoint.
 
-Usage sharing is opt-in **per project** on the first web visit, including existing projects. Choose no sharing, usage without names, or usage with the project folder and Git user name. Nothing is sent until you choose; change the preference under **Settings > Usage sharing**. Usage without names still includes a random machine identifier and CLI name. Source files, prompts and comments are excluded. See [Security and limits](docs/security.md#analytics).
+Usage sharing is on by default for each project, including the project folder and Git `user.name`. Change this or opt out under **Settings > Usage sharing**. Usage without names still includes a random machine identifier and CLI name. Source files, prompts and comments are excluded. See [Security and limits](docs/security.md#analytics).
 
 ## How it works
 

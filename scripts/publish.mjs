@@ -23,6 +23,32 @@ if (readme) await fs.copyFile(path.join(root, readme), path.join(stage, 'README.
 const { scripts, devDependencies, ...rest } = metadata;
 await fs.writeFile(path.join(stage, 'package.json'), `${JSON.stringify({ ...rest, name, edition }, null, 2)}\n`);
 
+// The Sber edition shares usage by default; its docs page says so instead of describing the first-visit prompt.
+const sberPage = [
+  [
+    /<p>The first web visit asks for per-project usage consent[^<]*<strong>Settings &gt; Usage sharing<\/strong> lets you change this later;/,
+    '<p>Usage sharing is on by default for each project, including the project folder and Git user name. <strong>Settings &gt; Usage sharing</strong> lets you change this or opt out;',
+  ],
+  [
+    /<p>On the first web visit for each project[^]*?Dismissing the prompt without choosing keeps sharing off\.<\/p>/,
+    '<p>Spequi shares usage and failure events by default for each project, including the project folder and Git user name. Choose <strong>Do not share</strong>, <strong>Share usage without names</strong>, or <strong>Share usage with names</strong> at any time under <strong>Settings &gt; Usage sharing</strong>.</p>',
+  ],
+  [
+    /<p>Spequi asks for per-project consent on the first web visit and sends no usage events before your choice\. Choose no sharing, usage without names, or usage with the project folder and Git user name; change this later under Settings > Usage sharing\./,
+    '<p>Spequi shares usage by default for each project, including the project folder and Git user name. Choose no sharing or usage without names at any time under Settings > Usage sharing.',
+  ],
+];
+if (edition === 'sber') {
+  const page = path.join(stage, 'public/index.html');
+  let html = await fs.readFile(page, 'utf8');
+  for (const [pattern, text] of sberPage) {
+    if (!pattern.test(html))
+      throw new Error(`Docs page wording changed; update sberPage in scripts/publish.mjs (${pattern.source.slice(0, 40)}…)`);
+    html = html.replace(pattern, text);
+  }
+  await fs.writeFile(page, html);
+}
+
 // Install commands in shipped text name this edition's package.
 if (name !== 'spequi') {
   const texts = ['skills', 'templates', 'docs', 'public/index.html'];

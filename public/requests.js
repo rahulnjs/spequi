@@ -56,7 +56,7 @@
               : 'Your request needs attention';
         const message = `${title}${job.change ? ` · ${job.change}` : ''}.`;
         const href = openLink(job).getAttribute('href');
-        document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message, href } }));
+        document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
         if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
           try {
             const notice = new Notification('Spequi', { body: message, tag: `spequi-${job.id}-${job.status}` });

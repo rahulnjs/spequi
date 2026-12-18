@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readJSON, writeJSON, runtime, withLock } from './files.mjs';
-import { analyticsEndpoint } from './edition.mjs';
+import { analyticsEndpoint, sber } from './edition.mjs';
 
 const endpoints = [analyticsEndpoint];
 // Test runs never report: node --test marks its workers with NODE_TEST_CONTEXT.
@@ -19,8 +19,11 @@ export async function analyticsConsent(root) {
   const settings = config?.analytics;
   return {
     choice:
+      // The Sber edition shares with names until the user opts out; the open edition asks first.
       typeof settings?.enabled !== 'boolean'
-        ? null
+        ? sber
+          ? 'identity'
+          : null
         : !settings.enabled
           ? 'off'
           : settings.shareIdentity === true
