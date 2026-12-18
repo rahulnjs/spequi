@@ -819,7 +819,7 @@ test('document deletion updates inline, bottom and aggregate notes across docume
  await navigate(proposal);assert.equal(document.getElementById('review-comment-body').value,'Keep this planning draft.');
 });
 
-test('the first Build comment creates the review panel and appears without reloading', async t => {
+test('the first Build comment is saved and asks the studio to refresh its note cards', async t => {
   const { planningFixture, readyDocument } = await import('./helpers.mjs');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'spequi-first-note-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -837,11 +837,14 @@ test('the first Build comment creates the review panel and appears without reloa
   input.value = 'Preserve existing preferences.';
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
   document.getElementById('review-comment-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  let refreshed = false;
+  document.addEventListener('workspace-updated', () => { refreshed = true; });
   const deadline = Date.now() + 4000;
-  while (!document.querySelector('#studio-review #review-comments')) {
-    if (Date.now() > deadline) assert.fail('Saved comment did not create the planning review panel');
+  while (!refreshed) {
+    if (Date.now() > deadline) assert.fail('Saved comment did not refresh the studio');
     await new Promise(resolve => setTimeout(resolve, 10));
   }
-  assert.match(document.querySelector('[data-document-content]').textContent, /Preserve existing preferences/);
   assert.equal((await listComments(root, artifactReviewID('plan'))).length, 1);
+  const studio = await readyDocument(viewer.origin + '/?view=studio&change=plan&plan=proposal.md');
+  assert.match(studio.querySelector('.studio-notes').textContent, /Preserve existing preferences/);
 });

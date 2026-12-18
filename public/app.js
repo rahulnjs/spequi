@@ -325,7 +325,9 @@
     syncSpecToggle();
   }
   function readingViewport() {
-    return document.querySelector('.diff-code-scroll') || document.querySelector('.reader');
+    return (
+      document.querySelector('.diff-code-scroll') || document.querySelector('.reader') || document.getElementById('studio-canvas-body')
+    );
   }
   let filesLoading = null;
   function restoreFilesLoading(error = false) {
@@ -789,7 +791,9 @@
           form.hidden =
             agent.queue?.active?.id === form.dataset.requestOwner ? Boolean(agent.queue.active.ownerConnected) : Boolean(agent.connected);
         for (const caption of document.querySelectorAll('[data-lifecycle-agent-caption]'))
-          caption.textContent = agent.connected ? 'Same agent session' : 'Requests wait until your agent is attached';
+          (caption.querySelector('[data-lifecycle-agent-state]') || caption).textContent = agent.connected
+            ? 'Agent connected'
+            : 'Waiting for your agent';
         return agent;
       } catch {
         return null;

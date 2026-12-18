@@ -27,7 +27,11 @@ export function renderDocumentDiscussion({ artifact, change, comments, compact =
   const list = compact
     ? ''
     : `<div class="document-discussion-list">${comments.map((comment) => commentCard(comment, artifact.sourceHash, icon)).join('')}</div>`;
-  return `<section class="document-discussion${compact ? ' document-discussion-compact' : ''}" id="document-discussion" ${compact ? 'aria-label="Comments"' : 'aria-labelledby="document-discussion-title"'} data-comment-count="${comments.length}">${header}${list}<div data-document-composer-home>${renderCommentComposer({ file: artifact, scope: artifactReviewID(change.id), artifact: true, document: !compact }, { icon })}</div><div id="document-comment-feedback" role="status" aria-live="polite"></div></section>`;
+  // The inline composer leaves this home empty, so keep a document-level entry point.
+  const homeTrigger = compact
+    ? `<button type="button" class="comment-compose-home" data-compose-home hidden>${icon('comment')}<span>Add a comment</span></button>`
+    : '';
+  return `<section class="document-discussion${compact ? ' document-discussion-compact' : ''}" id="document-discussion" ${compact ? 'aria-label="Comments"' : 'aria-labelledby="document-discussion-title"'} data-comment-count="${comments.length}">${header}${list}<div data-document-composer-home>${homeTrigger}${renderCommentComposer({ file: artifact, scope: artifactReviewID(change.id), artifact: true, document: !compact }, { icon })}</div><div id="document-comment-feedback" role="status" aria-live="polite"></div></section>`;
 }
 
 // Positions come from raw lexer spans, never from rendered line wrapping.

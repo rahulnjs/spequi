@@ -1227,6 +1227,28 @@
 .document-discussion-compact [data-document-composer-home] > .review-compose:not([open]) > summary {
   font-size: 12px;
 }
+.comment-compose-home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+}
+.comment-compose-home[hidden] {
+  display: none;
+}
+.comment-compose-home > svg {
+  width: 14px;
+  height: 14px;
+}
 @media (max-width: 760px) {
   .document-discussion.document-discussion-compact {
     padding: 0 22px 26px 40px;

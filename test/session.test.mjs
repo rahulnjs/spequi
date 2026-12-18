@@ -71,10 +71,11 @@ test('agent captions track status without inline banners', async () => {
   setAgent({ connected: true, agent: 'Current session' });
   sockets[0].emit('message', JSON.stringify({ type: 'agent' })); await flush();
   assert.equal(document.querySelector('[data-lifecycle-agent-note]'), null);
-  assert.equal(document.querySelector('[data-lifecycle-agent-caption]').textContent, 'Same agent session');
-  setAgent({ connected: false }); sockets[0].emit('message', JSON.stringify({ type: 'heartbeat' })); await flush();
-  assert.equal(document.querySelector('[data-lifecycle-agent-caption]').textContent, 'Requests wait until your agent is attached');
-
+  assert.equal(document.querySelector('[data-lifecycle-agent-caption]').textContent, 'Agent connected');
+  setAgent({ connected: false });
+  sockets[0].emit('message', JSON.stringify({ type: 'heartbeat' }));
+  await flush();
+  assert.equal(document.querySelector('[data-lifecycle-agent-caption]').textContent, 'Waiting for your agent');
 });
 
 test('reconnect refreshes missed changes, coalesces in-flight events and preserves disclosure, panel and viewport state', async () => {

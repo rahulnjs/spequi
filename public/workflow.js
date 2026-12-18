@@ -276,7 +276,7 @@
               : result.cancelled
                 ? 'Workflow cancelled.'
                 : payload.questionId
-                  ? 'Answer saved. The same agent session can resume.'
+                  ? 'Answer saved. Your agent can continue.'
                   : 'Readiness refreshed.');
         if (payload.questionId || endpoint.endsWith('/cancel')) {
           document.dispatchEvent(new window.CustomEvent('requests-updated'));

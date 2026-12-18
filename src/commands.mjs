@@ -9,7 +9,7 @@ export const commands = [
   {
     name: 'apply',
     label: 'Preview implementation',
-    description: 'Generate code in an isolated copy; applying is separate',
+    description: 'Generate code in a separate copy; applying is separate',
     action: 'preview',
   },
   { name: 'status', label: 'Check status', description: 'Read current readiness with the local CLI', action: 'refresh' },

@@ -33,7 +33,7 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
     const activity =
       job.status === 'running'
         ? job.preparing
-          ? 'Preparing an isolated workspace'
+          ? 'Getting your workspace ready'
           : job.planMode === 'full'
             ? 'Drafting your plan'
             : 'Drafting your proposal'

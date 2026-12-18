@@ -1963,6 +1963,9 @@ form.htmx-request button[type='submit'] {
   font-size: 11px;
   line-height: 1.7;
   margin: 8px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .diff-pending-note {
   font-size: 11px;

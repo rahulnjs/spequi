@@ -49,7 +49,7 @@ Retained feedback snapshots and queued requests include retained local paths and
 Saving the feedback snapshot does not apply code. Spec revisions and implementation previews are separate actions.
 Generate a fresh preview when the plan changes.
 
-The conversation omits repeated empty-state instructions. **Planning comments** appears when a draft has review notes while leaving more space for the discussion and code.
+Planning notes appear as cards in the conversation, each with **Open document**, and the header carries the batch **Update spec** action. A question from your agent stays pinned above the thread while it waits for your reply.
 
 ## Requests inbox
 

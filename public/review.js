@@ -380,6 +380,8 @@
       : null;
     const target = block?.querySelector('.document-inline-thread') || home;
     if (composer.parentElement !== target) target.append(composer);
+    const trigger = home.querySelector('[data-compose-home]');
+    if (trigger) trigger.hidden = target === home;
     const general = document.querySelector('[data-general-document-comment]');
     if (general) general.hidden = target === home;
     for (const button of document.querySelectorAll('.markdown-comment-gutter'))
@@ -431,14 +433,31 @@
     const node = form();
     if (!node) return;
     if (event.target.closest('[data-close-composer]')) {
-      remember();
       inlineTargets.delete(key(node));
       diffTargets.delete(key(node));
+      anchor = null;
       placeDocumentComposer();
       placeDiffComposer();
-      setComposer(node, false);
+      field(node, 'side').value = 'file';
+      field(node, 'start').value = '';
+      field(node, 'end').value = '';
       showSelection(node);
+      remember();
+      setComposer(node, false);
       document.querySelector('#review-comment-composer>summary')?.focus();
+      return;
+    }
+    if (event.target.closest('[data-compose-home]')) {
+      inlineTargets.delete(key(node));
+      diffTargets.delete(key(node));
+      anchor = null;
+      placeDocumentComposer();
+      field(node, 'side').value = 'file';
+      field(node, 'start').value = '';
+      field(node, 'end').value = '';
+      showSelection(node);
+      remember();
+      openComposer();
       return;
     }
     const line = event.target.closest('[data-review-line]');
@@ -504,7 +523,7 @@
     true,
   );
   function feedback(message, error = false) {
-    const target = document.getElementById('review-feedback');
+    const target = document.getElementById('review-feedback') || document.getElementById('studio-action-feedback');
     if (!target) return;
     const paragraph = document.createElement('p');
     paragraph.className = error ? 'error-message' : 'success-message';
@@ -519,7 +538,9 @@
     const busy = updating.has(node.dataset.change);
     if (busy) node.setAttribute('aria-busy', 'true');
     else node.removeAttribute('aria-busy');
-    node.querySelector('button').disabled = busy || node.dataset.blocked === 'true';
+    const count = node.dataset.count ? ` · ${node.dataset.count}` : '';
+    for (const button of document.querySelectorAll(`button[form="${node.id}"]`)) button.disabled = busy || node.dataset.blocked === 'true';
+    node.querySelector('[type="submit"]').disabled = busy || node.dataset.blocked === 'true';
     node.querySelector('[data-update-label]').textContent = busy
       ? 'Queuing…'
       : node.dataset.pendingStatus === 'awaiting-input'
@@ -528,7 +549,7 @@
           ? 'Updating…'
           : node.dataset.pendingStatus === 'queued'
             ? 'Queued'
-            : 'Update spec';
+            : `Update spec${count}`;
     const state = updateMessages.get(node.dataset.change);
     if (state) feedback(state.message, state.error);
   }
@@ -580,6 +601,7 @@
         node.dataset.pendingStatus = 'queued';
         updateMessages.delete(change);
         await refreshComments(preview, '', { change, outcome: 'Planning update queued' });
+        if (!document.getElementById('review-comments')) document.dispatchEvent(new window.CustomEvent('workspace-updated'));
         document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Spec update queued for your agent.' } }));
       } catch (error) {
         updateMessages.set(change, {
@@ -612,8 +634,9 @@
     if (generation !== refreshGeneration || document.getElementById('workspace') !== workspace || workspace.dataset.refreshUrl !== url)
       return;
     const updated = html.getElementById('review-comments');
-    if (!updated) throw new Error(`${outcome}. Reload this view to refresh the comment list.`);
-    const inspector = document.getElementById('review-details') || document.querySelector('.studio-review'),
+    // In the studio the conversation carries the comments, so the workspace refresh renders them.
+    if (!updated) return;
+    const inspector = document.getElementById('review-details'),
       top = inspector?.scrollTop || 0;
     const reader = document.getElementById('studio-canvas-body') || document.querySelector('.reader'),
       readerTop = reader.scrollTop,
@@ -628,15 +651,7 @@
       .filter((node) => node.id !== 'review-comment-composer')
       .map((node) => ({ id: node.id, open: node.hasAttribute('open') }));
     let imported = document.importNode(updated, true);
-    const existing = document.getElementById('review-comments');
-    if (existing) existing.replaceWith(imported);
-    else {
-      const panel = html.querySelector('.studio-review'),
-        heading = document.querySelector('.studio-conversation>header');
-      if (!panel || !heading) throw new Error(`${outcome}. Reload this view to refresh the comment list.`);
-      imported = document.importNode(panel, true);
-      heading.after(imported);
-    }
+    document.getElementById('review-comments').replaceWith(imported);
     for (const selector of ['[data-document-content]', '#document-discussion', '.file-diff']) {
       const next = html.querySelector(selector),
         current = document.querySelector(selector);
@@ -740,7 +755,7 @@
           throw new Error('Could not confirm this comment was deleted. Reload the view before retrying.');
         deleteMessages.delete(requestKey);
         const refreshURL = document.getElementById('workspace')?.dataset.refreshUrl;
-        const viewport = ['.reader', '.diff-code-scroll']
+        const viewport = ['.reader', '.diff-code-scroll', '#studio-canvas-body']
           .map((selector) => {
             const target = document.querySelector(selector);
             return target ? { selector, top: target.scrollTop, left: target.scrollLeft } : null;
@@ -750,6 +765,7 @@
         for (const prefix of ['comment-', 'inline-diff-comment-', 'inline-document-comment-', 'document-comment-'])
           document.getElementById(prefix + id)?.remove();
         await refreshComments(scope, removed.file, { change: viewChange, outcome: 'Comment removed' });
+        if (!document.getElementById('review-comments')) document.dispatchEvent(new window.CustomEvent('workspace-updated'));
         if (document.getElementById('workspace')?.dataset.refreshUrl === refreshURL) {
           for (const state of viewport) {
             const target = document.querySelector(state.selector);
@@ -842,6 +858,7 @@
             )
               button.classList.add('has-comments');
         await refreshComments(node.dataset.preview, result.comment.file, { revealComment: result.comment.id });
+        if (!document.getElementById('review-comments')) document.dispatchEvent(new window.CustomEvent('workspace-updated'));
         if (document.getElementById('workspace')?.dataset.refreshUrl === refreshURL)
           for (const state of viewport) {
             const target = document.querySelector(state.selector);
@@ -883,7 +900,8 @@
     field(node, 'start').value = '';
     field(node, 'end').value = '';
     showSelection(node);
-    setComposer(node, Boolean(document.getElementById('document-discussion')));
+    const discussion = document.getElementById('document-discussion');
+    setComposer(node, Boolean(discussion && !discussion.classList.contains('document-discussion-compact')));
     if (document.activeElement === field(node, 'body')) field(node, 'body').blur();
   });
   initialize();

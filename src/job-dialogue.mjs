@@ -32,7 +32,7 @@ export async function askJob(root, id, token, { message, options = [] }) {
     const question = { id: randomUUID(), message: message.trim(), options, askedAt: new Date().toISOString() };
     (job.questions ||= []).push(question);
     job.status = 'awaiting-input';
-    job.logs.push({ at: question.askedAt, message: 'Waiting for your answer in the app.' });
+    job.logs.push({ at: question.askedAt, message: 'Waiting for your answer.' });
     await heartbeat(root, job.agent, job.agentSessionId);
     return { job: job.id, status: job.status, question };
   });
@@ -46,7 +46,7 @@ export async function answerJob(root, id, { questionId, answer }) {
     question.answer = answer.trim();
     question.answeredAt = new Date().toISOString();
     job.status = 'running';
-    job.logs.push({ at: question.answeredAt, message: 'Answer received. The same agent session can resume.' });
+    job.logs.push({ at: question.answeredAt, message: 'Continuing with your answer.' });
     return { job: job.id, status: job.status, question };
   });
 }

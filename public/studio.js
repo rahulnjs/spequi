@@ -110,11 +110,12 @@
   function revealQuestion(studio, focus = false) {
     const question = studio?.querySelector('[data-studio-question]'),
       thread = document.getElementById('studio-thread');
-    if (!question || !thread) return;
-    const questionBox = question.getBoundingClientRect?.(),
-      threadBox = thread.getBoundingClientRect?.();
-    if (threadBox?.height === 0) return;
-    if (questionBox && threadBox) thread.scrollTop += questionBox.top - threadBox.top - 18;
+    if (!question) return;
+    if (thread?.contains(question)) {
+      const questionBox = question.getBoundingClientRect?.(),
+        threadBox = thread.getBoundingClientRect?.();
+      if (threadBox?.height > 0 && questionBox) thread.scrollTop += questionBox.top - threadBox.top - 18;
+    }
     if (focus) question.focus({ preventScroll: true });
   }
   function synchronizeExpansion() {
@@ -123,9 +124,13 @@
     const expanded = Boolean(state().conversationExpanded);
     studio.dataset.conversationExpanded = String(expanded);
     const button = studio.querySelector('[data-studio-expand]');
-    button?.setAttribute('aria-expanded', String(expanded));
-    if (button)
-      (button.querySelector('[data-studio-expand-label]') || button).textContent = expanded ? 'Show document' : 'Expand conversation';
+    const label = expanded ? 'Show document' : 'Expand conversation';
+    if (button) {
+      button.setAttribute('aria-expanded', String(expanded));
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+      (button.querySelector('[data-studio-expand-label]') || button).textContent = label;
+    }
   }
   function elapsedLabel(ms) {
     return ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;

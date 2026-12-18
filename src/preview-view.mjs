@@ -158,7 +158,7 @@ export async function renderPreview({ root, params, selected, agent, context, co
           ? '<button type="button" class="button" data-requests-toggle>Request details</button>'
           : '';
     const actions = `<div class="diff-empty-actions">${pending ? '' : generateForm(selected, null, icon)}${request}</div>`;
-    return `<div class="diff-empty-state">${empty(title, description, 'git', `${actions}${attach}${progress}${pendingQuestion}${pending ? '' : '<p class="diff-scope-note">Makes the spec’s file changes in an isolated copy. Validation and testing are separate steps.</p>'}${error}<div id="preview-feedback" role="status" aria-live="polite"></div>`)}</div>${pending ? '' : tools}`;
+    return `<div class="diff-empty-state">${empty(title, description, 'git', `${actions}${attach}${progress}${pendingQuestion}${pending ? '' : '<p class="diff-scope-note">Makes the spec’s file changes in a separate copy. Validation and testing are separate steps.</p>'}${error}<div id="preview-feedback" role="status" aria-live="polite"></div>`)}</div>${pending ? '' : tools}`;
   }
   if (!result)
     return `<div class="diff-empty-state">${empty('Preview files unavailable', 'Generate a fresh file diff to continue reviewing.', 'git', `<div class="diff-empty-actions">${generateForm(selected, pending, icon)}</div>`)}</div>`;

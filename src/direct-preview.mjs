@@ -282,15 +282,7 @@ export async function directPreview(root, { change, kind, patch, analysisId, fil
         message: 'No implementation checks were run. Review and test these proposed edits before applying.',
       },
       ...(analysis ? { analysisId: analysis.id, model: config.model } : {}),
-      logs: [
-        {
-          at: now,
-          message:
-            kind === 'model'
-              ? 'Generating proposed edits using the selected model context.'
-              : 'Staging an imported patch in an isolated copy.',
-        },
-      ],
+      logs: [{ at: now, message: kind === 'model' ? 'Writing the proposed changes.' : 'Loading the imported changes.' }],
     };
     const releaseWorker = registerLocalJob(job);
     try {

@@ -1997,29 +1997,6 @@
   margin: 0 auto;
 }
 
-.studio-review {
-  flex: none;
-  max-height: 40%;
-  overflow: auto;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-.studio-review > summary {
-  padding: 10px 18px;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.studio-review > summary svg {
-  width: 14px;
-  height: 14px;
-  vertical-align: middle;
-  margin-right: 8px;
-}
-.studio-review .section-title {
-  font-size: 12px;
-}
 .studio-canvas .document-discussion {
   padding-inline: 0;
 }
@@ -2045,23 +2022,6 @@
 }
 .studio-thread:empty {
   padding: 0;
-}
-.studio-review .section-title,
-.studio-review .review-comment-overview,
-.studio-review .review-update-hint {
-  display: none;
-}
-.studio-review .review-feedback-actions {
-  margin: 0 0 10px;
-}
-.studio-review .review-feedback-actions .button {
-  min-height: 30px;
-  font-size: 11px;
-  padding: 5px 10px;
-  width: auto;
-}
-.studio-review .inspector-section {
-  padding: 8px 16px 12px;
 }
 .plan-publish > summary {
   display: flex;

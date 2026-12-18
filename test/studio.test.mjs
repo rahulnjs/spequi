@@ -233,7 +233,7 @@ test('Studio reveals new questions from the beginning and preserves reading posi
   let active;
   const geometry = () => {
     const thread = document.getElementById('studio-thread'), question = document.querySelector('[data-studio-question]');
-    thread.getBoundingClientRect = () => ({ top: 100 });
+    thread.getBoundingClientRect = () => ({ top: 100, height: 400 });
     question.getBoundingClientRect = () => ({ top: 300 - (thread.scrollTop || 0) });
     question.focus = () => { active = question; };
     return thread;
@@ -368,7 +368,7 @@ test('running progress stays visible and only an expired owner can release a sta
   const viewer = await startServer({ root, port: 0, quiet: true });t.after(() => viewer.close());
   const get = async () => parseHTML(await (await fetch(viewer.origin + '/?change=flow&view=studio')).text()).document;
   let document = await get();
-  assert.match(document.querySelector('.studio-progress').textContent, /Agent is working/);
+  assert.match(document.querySelector('.studio-progress').textContent, /Working on your request/);
   assert.equal(document.querySelector('.studio-progress').closest('details'), null);
   assert.equal(document.querySelector('#studio-composer').hidden, true);
   assert.equal(document.querySelector('[data-studio-stalled-action]').hidden, true);
@@ -382,7 +382,7 @@ test('running progress stays visible and only an expired owner can release a sta
   document = await get();
   assert.match(document.querySelector('.studio-progress').textContent, /CLI|in progress/i);
   assert.equal(document.querySelector('[data-studio-stalled-action]').hidden, false);
-  assert.match(document.querySelector('[data-studio-stalled-action]').textContent, /does not stop that process/);
+  assert.match(document.querySelector('[data-studio-stalled-action] button').getAttribute('title'), /does not stop the agent process/);
   assert.equal((await cancel(csrf)).status, 200);
   await assert.rejects(updateJob(root, owned.id, owned.claimToken, 'finish', 'Late completion'), /not running/);
   assert.equal((await listJobs(root)).find(job => job.id === owned.id).status, 'cancelled');

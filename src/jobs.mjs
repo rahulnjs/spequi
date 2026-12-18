@@ -223,7 +223,7 @@ async function createJob(
     status: 'queued',
     createdAt: now,
     updatedAt: now,
-    logs: [{ at: now, message: 'Queued. Waiting for the attached agent to claim this request.' }],
+    logs: [{ at: now, message: 'Your request is queued.' }],
   };
   if (images.length) job.attachments = images;
   if (images.length && action === 'start-plan') job.attachmentScope = attachmentScope;
@@ -495,7 +495,7 @@ export async function claimNext(root, agent = 'Spequi Agent', sessionId) {
       });
       current.logs.push({
         at: current.updatedAt,
-        message: job.action === 'preview' ? 'Agent attached. Isolated project snapshot is ready.' : 'Agent claimed this request.',
+        message: job.action === 'preview' ? 'Working in a separate copy of the project.' : 'Reading the plan and your request.',
       });
       await writeJob(root, current);
       return current;
