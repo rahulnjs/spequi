@@ -9,22 +9,30 @@ import { listJobs, pendingStatuses, enqueue } from './jobs.mjs';
 
 const exec = promisify(execFile);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
-const git = async (root, args, timeout = 10000) =>
-  (
-    await exec('git', ['--literal-pathspecs', ...args], {
-      cwd: root,
-      timeout,
-      maxBuffer: 2 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' },
-      windowsHide: true,
-    })
-  ).stdout;
+const gitFull = async (root, args, timeout = 10000) =>
+  await exec('git', ['--literal-pathspecs', ...args], {
+    cwd: root,
+    timeout,
+    maxBuffer: 2 * 1024 * 1024,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' },
+    windowsHide: true,
+  });
+const git = async (root, args, timeout = 10000) => (await gitFull(root, args, timeout)).stdout;
 const lines = (value) => value.split('\0').filter(Boolean);
 const failure = (error) =>
   String(error.stderr || error.message)
     .replace(/(?:https?|ssh):\/\/\S+/g, '[remote]')
     .trim()
     .slice(0, 1000);
+const pullRequestLink = (text) => {
+  const found = (String(text || '').match(/https?:\/\/[^\s<>"'`]+/g) || []).map((url) => url.replace(/[.,;:)\]]+$/, ''));
+  return (
+    found.find((url) => /\/(?:pull|pulls|pull-requests|pullrequest|merge_requests|merge-requests)\/\d/i.test(url)) ||
+    found.find((url) => /\/pull\/new\//i.test(url)) ||
+    ''
+  );
+};
+const headPullRequest = async (root) => pullRequestLink(await git(root, ['log', '-1', '--format=%B']).catch(() => ''));
 
 export async function planGitInfo(root, selected) {
   try {
@@ -125,7 +133,8 @@ export async function publishPlan(root, { change, snapshot, message, confirmed }
       try {
         if ((await git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).trim() !== state.branch)
           throw new Error('The checked-out branch changed.');
-        await git(root, ['push', '--', remote, `${commit}:refs/heads/${state.branch}`], 60000);
+        const pushed = await gitFull(root, ['push', '--', remote, `${commit}:refs/heads/${state.branch}`], 60000);
+        const pullRequest = pullRequestLink(`${pushed.stdout}\n${pushed.stderr}`) || (await headPullRequest(root));
         // A local display record must not turn a successful push into a reported failure.
         try {
           const after = await planGitInfo(root, selected);
@@ -134,10 +143,12 @@ export async function publishPlan(root, { change, snapshot, message, confirmed }
               snapshot: after.snapshot,
               commit,
               pushedAt: new Date().toISOString(),
+              ...(pullRequest ? { pullRequest } : {}),
             });
         } catch {}
         return {
           summary: `${committed ? 'Committed planning files and pushed' : 'Pushed'} ${commit.slice(0, 8)} to ${remote}/${state.branch}.`,
+          ...(pullRequest ? { pullRequest } : {}),
         };
       } catch (error) {
         return {
@@ -168,9 +179,14 @@ export async function renderPlanGit(root, selected, disabled = false, icon = () 
   if (state.unavailable)
     return `<section class="plan-git-unavailable" role="status"><h2>Git needs attention</h2><p>${e(state.unavailable)}</p></section>`;
   const publication = await readJSON(runtime(root, 'published-plans', `${hash(selected.id)}.json`));
+  const pullRequest = publication?.pullRequest || (await headPullRequest(root));
+  const pullRequestRow = (link) =>
+    pullRequest
+      ? `<p class="plan-pull-request"><a href="${e(pullRequest)}" target="_blank" rel="noopener noreferrer">${e(link)} ${icon('arrow')}</a></p>`
+      : '';
   const published = Boolean(publication?.snapshot === state.snapshot && !state.changed.length && !state.ignored.length);
   if (published)
-    return `<${expanded ? 'section' : 'details'} class="plan-publish" id="plan-publish">${expanded ? '' : `<summary>${icon('git')}<strong>Push spec files</strong><span>Pushed</span>${icon('chevron')}</summary>`}<div class="plan-publish-body"><div class="plan-published" role="status">${icon('check')}<div><strong>Spec files pushed</strong><p>Saved to Git on <strong>${e(state.branch)}</strong>.</p></div></div></div></${expanded ? 'section' : 'details'}>`;
+    return `<${expanded ? 'section' : 'details'} class="plan-publish" id="plan-publish">${expanded ? '' : `<summary>${icon('git')}<strong>Push spec files</strong><span>Pushed</span>${icon('chevron')}</summary>`}<div class="plan-publish-body"><div class="plan-published" role="status">${icon('check')}<div><strong>Spec files pushed</strong><p>Saved to Git on <strong>${e(state.branch)}</strong>.</p>${pullRequestRow('Open pull request')}</div></div></div></${expanded ? 'section' : 'details'}>`;
   const jobs = await listJobs(root);
   const generation = jobs.find(
     (job) => !job.hiddenAt && job.action === 'commit-message' && job.change === selected.id && job.planSnapshot === state.snapshot,
@@ -218,5 +234,5 @@ export async function renderPlanGit(root, selected, disabled = false, icon = () 
       ? `<p class="plan-generation-note error-message" role="status">${e(generation.result)}</p>`
       : '';
   const defaultMessage = `docs: document ${selected.id.replaceAll('-', ' ')}`;
-  return `<${expanded ? 'section' : 'details'} class="plan-publish" id="plan-publish">${expanded ? '' : `<summary>${icon('git')}<strong>Push spec files</strong><span>${status}</span>${icon('chevron')}</summary>`}<div class="plan-publish-body">${warning}<section class="plan-files-section" aria-labelledby="plan-files-title"><div class="plan-files-heading"><h2 id="plan-files-title">Spec files to save</h2><span>${files.length} ${files.length === 1 ? 'file' : 'files'}</span></div>${files.length ? `<ul class="plan-file-list">${fileRows}</ul>` : '<p class="plan-files-empty">Git found no uncommitted spec file changes. You can push the commits already saved on this branch.</p>'}</section>${message}${progress}<form id="plan-publish-form" data-lifecycle-form data-plan-publish data-plan-has-changes="${hasChanges}" data-plan-files="${e(JSON.stringify(state.changed))}" data-branch="${e(state.branch)}" data-message-job="${generated ? e(generation.id) : ''}" data-generated-message="${e(generated)}" action="/api/plan-git" method="post">${fields}<input type="hidden" name="confirmed" value="yes"><textarea id="plan-commit-message" name="message" aria-labelledby="plan-message-label" aria-describedby="plan-message-help" ${hasChanges ? 'required' : ''} maxlength="500" rows="2" placeholder="${hasChanges ? 'Describe what these spec files define…' : 'No new spec file changes to describe'}" ${blocked || !hasChanges || state.ignored.length ? 'readonly' : ''}>${e(hasChanges ? generated || defaultMessage : '')}</textarea><p id="plan-message-help" class="plan-message-help">${state.ignored.length ? 'Resolve the Git issue above to generate a message.' : hasChanges ? 'Write your own message or let your agent draft one.' : 'Message generation is available when there are spec file changes.'}</p><div class="plan-publish-actions"><span class="plan-branch">${icon('git')}${e(state.branch)}</span><p>${hasChanges ? 'Creates a commit for these files, then pushes your branch.' : 'Pushes existing commits; no new commit is created.'}</p><button type="submit" class="button primary" ${blocked || !destinationReady || state.ignored.length || (!hasChanges && !state.head) ? 'disabled' : ''}>Push spec files ${icon('arrow')}</button></div><div data-lifecycle-feedback role="status" aria-live="polite"></div></form><details class="plan-git-details"><summary>Branch &amp; push details</summary><p>Current branch: <strong>${e(state.branch)}</strong></p><p>Unrelated staged files stay staged. Earlier commits on this branch will also be pushed.</p></details></div></${expanded ? 'section' : 'details'}>`;
+  return `<${expanded ? 'section' : 'details'} class="plan-publish" id="plan-publish">${expanded ? '' : `<summary>${icon('git')}<strong>Push spec files</strong><span>${status}</span>${icon('chevron')}</summary>`}<div class="plan-publish-body">${warning}<section class="plan-files-section" aria-labelledby="plan-files-title"><div class="plan-files-heading"><h2 id="plan-files-title">Spec files to save</h2><span>${files.length} ${files.length === 1 ? 'file' : 'files'}</span></div>${files.length ? `<ul class="plan-file-list">${fileRows}</ul>` : '<p class="plan-files-empty">Git found no uncommitted spec file changes. You can push the commits already saved on this branch.</p>'}</section>${message}${progress}<form id="plan-publish-form" data-lifecycle-form data-plan-publish data-plan-has-changes="${hasChanges}" data-plan-files="${e(JSON.stringify(state.changed))}" data-branch="${e(state.branch)}" data-message-job="${generated ? e(generation.id) : ''}" data-generated-message="${e(generated)}" action="/api/plan-git" method="post">${fields}<input type="hidden" name="confirmed" value="yes"><textarea id="plan-commit-message" name="message" aria-labelledby="plan-message-label" aria-describedby="plan-message-help" ${hasChanges ? 'required' : ''} maxlength="500" rows="2" placeholder="${hasChanges ? 'Describe what these spec files define…' : 'No new spec file changes to describe'}" ${blocked || !hasChanges || state.ignored.length ? 'readonly' : ''}>${e(hasChanges ? generated || defaultMessage : '')}</textarea><p id="plan-message-help" class="plan-message-help">${state.ignored.length ? 'Resolve the Git issue above to generate a message.' : hasChanges ? 'Write your own message or let your agent draft one.' : 'Message generation is available when there are spec file changes.'}</p><div class="plan-publish-actions"><span class="plan-branch">${icon('git')}${e(state.branch)}</span><p>${hasChanges ? 'Creates a commit for these files, then pushes your branch.' : 'Pushes existing commits; no new commit is created.'}</p><button type="submit" class="button primary" ${blocked || !destinationReady || state.ignored.length || (!hasChanges && !state.head) ? 'disabled' : ''}>Push spec files ${icon('arrow')}</button></div><div data-lifecycle-feedback role="status" aria-live="polite"></div></form><details class="plan-git-details"><summary>Branch &amp; push details</summary><p>Current branch: <strong>${e(state.branch)}</strong></p>${pullRequestRow('Open pull request')}<p>Unrelated staged files stay staged. Earlier commits on this branch will also be pushed.</p></details></div></${expanded ? 'section' : 'details'}>`;
 }

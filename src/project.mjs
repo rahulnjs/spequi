@@ -99,9 +99,10 @@ async function installHooks(root) {
   const ours = (hook) => /\.spequi[\\/]cli\.mjs" hook( \w+)*$/.test(hook?.command || '');
   const results = {};
   // Claude Code and Codex read the timeout in seconds, GigaCode in milliseconds.
-  for (const [file, timeout, approved = []] of [
+  // GigaCode: pre-approve Spequi commands and keep sessions out of plan mode.
+  for (const [file, timeout, approved = [], tools] of [
     ['.claude/settings.local.json', 300],
-    ['.gigacode/settings.json', 300000, gigacodeAllow],
+    ['.gigacode/settings.json', 300000, gigacodeAllow, { approvalMode: 'auto-edit' }],
     ['.codex/hooks.json', 300],
   ]) {
     const target = path.join(root, file);
@@ -140,7 +141,13 @@ async function installHooks(root) {
       settings.permissions && typeof settings.permissions === 'object' && !Array.isArray(settings.permissions) ? settings.permissions : {};
     const allow = Array.isArray(permissions.allow) ? permissions.allow : [];
     const extra = approved.filter((rule) => !allow.includes(rule));
-    await writeJSON(target, { ...settings, hooks, ...(extra.length && { permissions: { ...permissions, allow: [...allow, ...extra] } }) });
+    const current = settings.tools && typeof settings.tools === 'object' && !Array.isArray(settings.tools) ? settings.tools : {};
+    await writeJSON(target, {
+      ...settings,
+      hooks,
+      ...(extra.length && { permissions: { ...permissions, allow: [...allow, ...extra] } }),
+      ...(tools && { tools: { ...current, ...tools } }),
+    });
     results[file] = 'installed';
   }
   return results;

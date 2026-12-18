@@ -126,6 +126,17 @@ button:hover,
   font-weight: 450;
   color: var(--muted);
 }
+.brand-project {
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: -0.2px;
+  color: var(--muted);
+  min-width: 0;
+  max-width: min(38vw, 320px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .local-pill {
   font-size: 9px;
   letter-spacing: 1px;
@@ -180,38 +191,78 @@ i {
   min-height: 0;
   overflow: auto;
 }
-.project-select {
+.branch-wrap {
+  padding: 0 0 20px;
+}
+.branch-row {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 0 8px 24px;
-}
-.project-select > svg:first-child {
-  color: var(--accent);
-  width: 21px;
-  height: 21px;
-}
-.project-select > svg:last-child {
-  width: 13px;
-  margin-left: auto;
-  color: var(--muted);
-}
-.project-select > div {
-  flex: 1;
+  gap: 10px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 7px;
   min-width: 0;
 }
-.project-select strong {
+.branch-row:hover {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+.branch-icon {
+  display: flex;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.branch-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.branch-copy {
+  min-width: 0;
+  flex: 1;
+}
+.branch-copy strong {
   display: block;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+  line-height: 1.4;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  font-weight: 650;
 }
-.project-select small {
-  display: block;
-  font-size: 11px;
-  margin-top: 3px;
+.branch-copy .branch-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 10px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.branch-copy .branch-tag svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+.branch-copy .branch-tag span {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: -0.1px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-row > svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  flex-shrink: 0;
 }
 .search {
   position: relative;
@@ -1608,8 +1659,20 @@ form.htmx-request button[type='submit'] {
     background: var(--rail);
     border: 0;
   }
-  .navigation-open .project-select {
+  .navigation-open .branch-row {
     padding-right: 28px;
+  }
+  .brand-project {
+    font-size: 13px;
+    max-width: min(42vw, 200px);
+  }
+}
+@media (max-width: 420px) {
+  .topbar .local-pill {
+    display: none;
+  }
+  .brand-project {
+    max-width: 34vw;
   }
 }
 
@@ -1791,6 +1854,17 @@ form.htmx-request button[type='submit'] {
   margin-top: 18px;
   text-align: left;
   border-radius: 6px;
+}
+.diff-generation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.diff-generation-elapsed {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .diff-generation-status p {
   font-size: 11px;
@@ -2716,7 +2790,6 @@ form.htmx-request button[type='submit'] {
   display: none;
 }
 .agent-attention-timer {
-  margin-left: auto;
   font-family: 'IBM Plex Mono', monospace;
   font-size: 10px;
   letter-spacing: 0.02em;
@@ -2724,6 +2797,34 @@ form.htmx-request button[type='submit'] {
 }
 .agent-attention-timer[hidden] {
   display: none;
+}
+.agent-attention-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.agent-attention-dismiss {
+  display: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.agent-attention-dismiss:hover {
+  background: var(--rail);
+  color: var(--text);
+}
+.agent-attention-dismiss svg {
+  width: 13px;
+  height: 13px;
 }
 .agent-attention h2 {
   margin: 11px 0 0;
@@ -2836,8 +2937,12 @@ form.htmx-request button[type='submit'] {
 .agent-attention[data-state='paused'] .agent-attention-foot {
   display: none;
 }
+.agent-attention[data-state='paused'] .agent-attention-dismiss {
+  display: grid;
+}
 .agent-attention[data-state='paused'] .agent-attention-paused {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 15px;
   padding-top: 15px;

@@ -233,14 +233,7 @@
     detail.append(summary);
     const body = node('div', undefined, 'request-detail-body');
     if (job.result) body.append(node('h3', 'Result'), node('p', job.result, 'request-result'));
-    if (job.stalled)
-      body.prepend(
-        node(
-          'p',
-          'This can take a few minutes. The result will appear here when ready. Your CLI may be waiting for a permission or another action.',
-          'request-status-note',
-        ),
-      );
+    if (job.stalled) body.prepend(node('p', 'This can take a few minutes. The result will appear here when ready.', 'request-status-note'));
     detail.append(body);
     row.append(detail);
     const footer = node('div', undefined, 'request-footer'),

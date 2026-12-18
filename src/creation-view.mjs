@@ -61,6 +61,11 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
             : job.planMode === 'full'
               ? 'The plan opens here when it’s ready.'
               : 'The proposal opens here when it’s ready.';
+    const lastLog =
+      String(job.logs?.at(-1)?.message || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .find(Boolean) || '';
     const detail =
       job.status === 'awaiting-input'
         ? 'Answer below to continue this request.'
@@ -74,7 +79,7 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
             ? 'Review the result below before trying again.'
             : job.status === 'cancelled'
               ? 'Your idea is saved. Resume it when you’re ready.'
-              : job.logs?.at(-1)?.message || 'Progress will appear here as the agent works.';
+              : lastLog || 'Progress will appear here as the agent works.';
     const startedAt = Date.parse(job.createdAt);
     const elapsed = Number.isFinite(startedAt) ? (live ? Date.now() : Date.parse(job.updatedAt) || startedAt) - startedAt : null;
     const elapsedTime =

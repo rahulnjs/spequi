@@ -7,6 +7,9 @@ import { jobQuestions } from './conversation-view.mjs';
 import { trackDiffFailure } from './analytics.mjs';
 import { renderSourcePreviewTools } from './source-preview-view.mjs';
 
+const elapsedLabel = (ms) =>
+  ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+
 export async function getPreviewContext(root, params, jobs, selected) {
   const matching = jobs.filter((job) => job.action === 'preview' && (!selected || jobMatchesChange(job, selected)));
   const previews = matching.filter((job) => job.status === 'completed');
@@ -131,8 +134,12 @@ export async function renderPreview({ root, params, selected, agent, context, co
           : selected?.archived
             ? 'No file preview was saved for this archived change.'
             : 'Generate an implementation preview, then review its proposed file changes here.';
+    const started = pending ? Date.parse(pending.createdAt) : NaN;
+    const elapsed = Number.isFinite(started)
+      ? `<time class="diff-generation-elapsed" datetime="${e(new Date().toISOString())}" data-elapsed="${e(new Date(started).toISOString())}" data-elapsed-live>${e(elapsedLabel(Date.now() - started))}</time>`
+      : '';
     const progress = pending
-      ? `<div class="diff-generation-status" role="status"><span class="badge ${pending.status === 'running' ? 'blue' : ''}">${e({ queued: 'Queued', running: 'Working', 'awaiting-input': 'Answer needed' }[pending.status] || pending.status)}</span>${pending.logs
+      ? `<div class="diff-generation-status" role="status"><div class="diff-generation-head"><span class="badge ${pending.status === 'running' ? 'blue' : ''}">${e({ queued: 'Queued', running: 'Working', 'awaiting-input': 'Answer needed' }[pending.status] || pending.status)}</span>${elapsed}</div>${pending.logs
           .slice(-1)
           .map((log) => `<p>${e(log.message)}</p>`)
           .join('')}</div>`
@@ -151,7 +158,7 @@ export async function renderPreview({ root, params, selected, agent, context, co
           ? '<button type="button" class="button" data-requests-toggle>Request details</button>'
           : '';
     const actions = `<div class="diff-empty-actions">${pending ? '' : generateForm(selected, null, icon)}${request}</div>`;
-    return `<div class="diff-empty-state">${empty(title, description, 'git', `${actions}${attach}${progress}${pendingQuestion}${pending ? '<p class="diff-cli-note">Your CLI may be waiting for a permission or another action. Check your coding session if progress pauses.</p>' : '<p class="diff-scope-note">Makes the spec’s file changes in an isolated copy. Validation and testing are separate steps.</p>'}${error}<div id="preview-feedback" role="status" aria-live="polite"></div>`)}</div>${pending ? '' : tools}`;
+    return `<div class="diff-empty-state">${empty(title, description, 'git', `${actions}${attach}${progress}${pendingQuestion}${pending ? '' : '<p class="diff-scope-note">Makes the spec’s file changes in an isolated copy. Validation and testing are separate steps.</p>'}${error}<div id="preview-feedback" role="status" aria-live="polite"></div>`)}</div>${pending ? '' : tools}`;
   }
   if (!result)
     return `<div class="diff-empty-state">${empty('Preview files unavailable', 'Generate a fresh file diff to continue reviewing.', 'git', `<div class="diff-empty-actions">${generateForm(selected, pending, icon)}</div>`)}</div>`;

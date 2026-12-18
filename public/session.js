@@ -2,7 +2,8 @@
   let current = null,
     opener = null,
     checking = false,
-    lastApprovalKey = '';
+    lastApprovalKey = '',
+    dismissedPause = '';
   const panels = () => document.querySelectorAll('#agent-connections, #mcp-connections');
   function close() {
     for (const panel of panels()) panel.hidden = true;
@@ -370,7 +371,9 @@
       paused = status === 'paused';
     const decidedAt = Number(approval?.resolvedAt),
       recentDecision = Number.isFinite(decidedAt) && decidedAt > 0 && Date.now() - decidedAt < 30000;
-    const showPaused = paused && !recentDecision;
+    if (!paused) dismissedPause = '';
+    const pauseKey = paused ? `${agent.queue?.active?.id || ''}:${Number(agent.quietSince) || ''}` : '';
+    const showPaused = paused && !recentDecision && dismissedPause !== pauseKey;
     const attentionHost = document.getElementById('agent-attention');
     if (attentionHost) {
       const visible = Boolean(approvalPending || showPaused);
@@ -378,6 +381,7 @@
       attentionHost.hidden = !visible;
       attentionHost.dataset.state = approvalPending ? 'approval' : 'paused';
       attentionHost.dataset.approval = approvalPending ? approval.id : '';
+      attentionHost.dataset.job = agent.queue?.active?.id || '';
       if (visible) {
         const quiet = Number(agent.quietSince),
           quietFor = Number.isFinite(quiet) ? Date.now() - quiet : 0;
@@ -511,6 +515,29 @@
       await refresh();
     } finally {
       for (const button of buttons) if (button.isConnected) button.disabled = false;
+    }
+  }
+  async function cancelStalled(button) {
+    const id = document.getElementById('agent-attention')?.dataset.job;
+    if (!id || button.disabled) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The request could not be ended.');
+      dismissedPause = '';
+      document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Request ended. The queue is free.' } }));
+      document.dispatchEvent(new window.CustomEvent('workspace-updated'));
+    } catch (error) {
+      document.dispatchEvent(
+        new window.CustomEvent('spequi-toast', { detail: { message: error.message || 'The request could not be ended.' } }),
+      );
+    } finally {
+      if (button.isConnected) button.disabled = false;
+      await refresh();
     }
   }
   function confirmAutoApprove() {
@@ -701,6 +728,17 @@
     }
     if (event.target.closest('[data-attention-requests]')) {
       document.querySelector('.topbar [data-requests-toggle]')?.click();
+      return;
+    }
+    if (event.target.closest('[data-attention-dismiss]')) {
+      const host = document.getElementById('agent-attention');
+      dismissedPause = current?.status === 'paused' ? `${current.queue?.active?.id || ''}:${Number(current.quietSince) || ''}` : '';
+      if (host) host.hidden = true;
+      return;
+    }
+    const attentionCancel = event.target.closest('[data-attention-cancel]');
+    if (attentionCancel) {
+      void cancelStalled(attentionCancel);
       return;
     }
     const mcpRefresh = event.target.closest('[data-mcp-refresh]');

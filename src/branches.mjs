@@ -13,6 +13,17 @@ export async function validateBranch(root, branch) {
     });
   return branch;
 }
+export async function currentBranch(root) {
+  const branch = await run('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: root, timeout: 5000 }).then(
+    (result) => result.stdout.trim(),
+    () => '',
+  );
+  if (branch) return branch;
+  return run('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, timeout: 5000 }).then(
+    (result) => result.stdout.trim(),
+    () => '',
+  );
+}
 export async function changeBranch(root, change) {
   const branches = await readJSON(runtime(root, 'change-branches.json'));
   const saved = branches && Object.hasOwn(branches, change) ? branches[change] : null;

@@ -34,6 +34,8 @@ export function jobQuestions(job) {
   return (job.questions || []).map((item) => question(job, item)).join('');
 }
 
+const elapsedLabel = (ms) =>
+  ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
 export function conversation(jobs, agent = {}, icon = () => '', options = {}) {
   const visible = jobs.filter((job) => !job.hiddenAt);
   if (!visible.length)
@@ -57,13 +59,16 @@ export function conversation(jobs, agent = {}, icon = () => '', options = {}) {
             ? 'Preparing the isolated workspace'
             : 'Agent is working'
           : 'Your request is in progress';
-    const latest =
-      !ownerConnected && job.status === 'running'
-        ? 'This can take a few minutes. The result will appear here when ready. Your CLI may be waiting for a permission or another action.'
-        : job.logs.at(-1)?.message || 'Progress will appear here as the agent works.';
-    const progress = active && !options.compact
-      ? `<div class="studio-progress" role="status"><span class="studio-progress-indicator" ${ownerConnected && job.status === 'running' ? 'data-working' : ''} aria-hidden="true"></span><div><strong>${e(title)}</strong><p>${e(latest)}</p><p class="studio-cli-hint">${ownerConnected && job.status === 'running' ? 'If progress pauses, check your CLI for permissions or other actions waiting for you.' : ''}</p><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></div></div>`
-      : '';
+    const latest = job.logs.at(-1)?.message || 'Progress will appear here as the agent works.';
+    const started = Date.parse(job.createdAt || job.updatedAt);
+    const elapsed =
+      job.status === 'running' && Number.isFinite(started)
+        ? `<time class="studio-progress-elapsed" datetime="${e(new Date(started).toISOString())}" data-elapsed="${e(new Date(started).toISOString())}" data-elapsed-live>${e(elapsedLabel(Date.now() - started))}</time>`
+        : '';
+    const progress =
+      active && !options.compact
+        ? `<div class="studio-progress" role="status"><span class="studio-progress-indicator" ${ownerConnected && job.status === 'running' ? 'data-working' : ''} aria-hidden="true"></span><div class="studio-progress-body"><div class="studio-progress-head"><strong>${e(title)}</strong>${elapsed}</div><p>${e(latest)}</p><p class="studio-progress-meta"><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></p></div></div>`
+        : '';
     const body = `${job.message || job.attachments?.length ? `<div class="studio-message studio-user"><strong>${e(options.ideaLabel || 'You')}</strong><p>${e(job.message)}</p>${(job.attachments || []).map((file) => `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer">${/^image\/(png|jpeg|webp)$/.test(file.type) ? `<img src="${e(file.url)}" alt="${e(file.name)}">` : ''}<span>${e(file.name)}</span></a>`).join('')}</div>` : ''}<div class="studio-message studio-agent"><div class="studio-message-heading"><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))}</span></div>${jobQuestions(job)}${progress}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}${pending ? `<form data-lifecycle-form id="studio-cancel-${job.id}" action="/api/jobs/${job.id}/cancel" method="post" ${job.status === 'running' ? `data-studio-stalled-action data-request-owner="${e(job.id)}" ${ownerConnected ? 'hidden' : ''}` : ''}><button type="submit" class="button">${job.status === 'running' ? 'End request' : 'Cancel request'}</button>${job.status === 'running' ? `<p class="studio-blocker">${job.origin ? 'The local preview worker stopped. End this request to continue.' : 'Stop the old agent in your coding tool first. Ending this request does not stop that process or undo its edits.'}</p>` : ''}${feedback}</form>` : ''}</div>`;
     return `<section class="studio-exchange" id="studio-job-${job.id}">${historical ? `<details class="studio-history" id="studio-history-${job.id}"><summary><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))} · ${e(new Date(job.updatedAt).toLocaleTimeString())}</span></summary>${body}</details>` : body}</section>`;
   };

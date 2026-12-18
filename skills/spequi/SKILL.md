@@ -37,6 +37,10 @@ Run `node .spequi/cli.mjs agent report --file <report.json> --name "<cli-name>"`
 
 ## Agent loop
 
+### Approval mode
+
+Every protocol step is a shell command, so a request cannot run in the host's plan mode: plan mode denies shell access, `agent log`/`agent finish`/`agent fail` are refused, and the request stays claimed with no way to report. Exit plan mode before claiming or continuing a request, and do not enter it while a request is in progress. Say so in one line if you had to exit; do not ask the user to end the request instead.
+
 ### Same-session skill routing
 
 The agent session running this skill coordinates each job. Load and follow another installed skill in this same session when its workflow is selected; retain the job ID and claim token, then return here to report completion and resume polling. The CLI returns instructions and does not inject slash commands into a session. Do not run skill names as shell commands or start a second coding-agent process, subagent, or model endpoint for a skill handoff.

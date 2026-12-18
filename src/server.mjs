@@ -289,7 +289,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
               agent,
               attention: inbox.attention,
               inboxCount: inbox.total,
-              revision: JSON.stringify(relevant.map((job) => [job.id, job.status])),
+              revision: JSON.stringify(relevant.map((job) => [job.id, job.status, job.updatedAt])),
               thread: conversation(relevant, agent, icon),
               drafts: draftStates,
               active: jobs
@@ -359,6 +359,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           jobs,
           drafts,
           agent,
+          refresh: request.headers['x-spequi-refresh'] === '1',
           getReadiness: (_root, change) => warmCache?.get(change) ?? state.readiness(change),
         });
         return send(

@@ -1507,40 +1507,76 @@
 /* Progress is readable without opening Activity; history yields space to the current request. */
 .studio-progress {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 14px 0;
+  gap: 11px;
+  padding: 13px 14px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--text);
 }
-.studio-progress > div {
+.studio-progress-body {
   min-width: 0;
+  flex: 1;
 }
-.studio-progress strong {
+.studio-progress-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.studio-progress-head strong {
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
+}
+.studio-progress-elapsed {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .studio-progress p {
-  margin: 5px 0 7px;
+  margin: 5px 0 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.65;
+  overflow-wrap: anywhere;
 }
-.studio-progress time {
+.studio-progress p.studio-progress-meta {
+  margin-top: 7px;
   font-size: 10px;
-  color: var(--muted);
 }
 .studio-progress-indicator {
   display: block;
   flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--line);
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  margin-top: 5px;
+  background: var(--muted);
+  margin-top: 6px;
 }
 .studio-progress-indicator[data-working] {
-  border-top-color: var(--accent);
-  animation: studio-working 1s linear infinite;
+  background: var(--accent);
+  animation: studio-breathe 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+.studio-exchange [id^='studio-cancel-'] {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 7px;
+}
+.studio-exchange [id^='studio-cancel-'] > .button {
+  min-height: 28px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+.studio-exchange [id^='studio-cancel-'] > .button:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .studio-history > summary {
   display: flex;
@@ -1596,7 +1632,8 @@
   .studio-progress-indicator[data-working],
   .session-indicator[data-session-state='working'] i {
     animation: none;
-    border-color: var(--accent);
+    opacity: 1;
+    transform: none;
   }
 }
 @media (max-height: 700px) {
@@ -1802,9 +1839,6 @@
   margin: 12px 0;
   max-height: 320px;
   overflow: auto;
-}
-.studio-cli-hint:empty {
-  display: none;
 }
 
 /* Questions can be answered wherever their waiting state is shown. */

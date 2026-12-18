@@ -6,6 +6,7 @@ import { sanitize } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { createTwoFilesPatch } from 'diff';
 import { walk, within, exists } from './files.mjs';
+import { currentBranch } from './branches.mjs';
 
 export const escape = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -82,7 +83,7 @@ export async function inventory(root) {
       const rank = (file) => ({ 'proposal.md': 0, 'design.md': 1, 'tasks.md': 2 })[path.basename(file)] ?? 3;
       return rank(a) - rank(b) || a.localeCompare(b);
     });
-  return { name: path.basename(root), root, files, changes, specs };
+  return { name: path.basename(root), root, branch: await currentBranch(root), files, changes, specs };
 }
 export async function requirementDiffs(root, change) {
   const prefix = `openspec/changes/${change.archived ? 'archive/' : ''}${change.id}/specs/`;

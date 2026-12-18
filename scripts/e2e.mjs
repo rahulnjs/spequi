@@ -337,7 +337,7 @@ try {
     browser = await (await Browser.launch()).connect();
     await browser.goto(viewer.origin + '/');
     const facts = await browser.eval(
-      `({ title: document.title, sidebar: !!document.querySelector('.sidebar'), workspace: !!document.querySelector('#workspace'), project: document.querySelector('.project-select strong')?.textContent, credit: document.querySelector('.sidebar-community-credit span')?.textContent, requests: !!document.querySelector('[data-requests-toggle]') })`,
+      `({ title: document.title, sidebar: !!document.querySelector('.sidebar'), workspace: !!document.querySelector('#workspace'), project: document.querySelector('.brand-project')?.textContent, credit: document.querySelector('.sidebar-community-credit span')?.textContent, requests: !!document.querySelector('[data-requests-toggle]') })`,
     );
     check(facts.sidebar && facts.workspace, 'workspace shell did not render');
     check(facts.requests, 'Requests toggle missing from the header');
