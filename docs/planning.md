@@ -100,7 +100,7 @@ Reasoning and writing requests use the current session running the viewer skill.
 
 ## Branches
 
-An optional branch name on a new spec applies before the first agent request, including planning. The agent claim creates or switches to that branch before returning the work. Existing branches require confirmation before reuse. You can save or clear the branch for an existing change in **Workflow**. Git refuses a switch that would overwrite local changes; Spequi never stashes, resets or force-switches.
+An optional branch name on a new spec applies before the first agent request, including planning. The agent claim creates or switches to that branch before returning the work. Existing branches require confirmation before reuse. For an existing change, switch branch from the **Push spec files** stage; the switch is remembered for that change, so its next request stays there. Git refuses a switch that would overwrite local changes; Spequi never stashes, resets or force-switches.
 
 ## Diff generation scope
 

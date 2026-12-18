@@ -1,7 +1,11 @@
 import { escape as e, markdown } from './specs.mjs';
 
 const elapsedLabel = (ms) =>
-  ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+  ms >= 3600000
+    ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+    : ms >= 60000
+      ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
+      : `${Math.max(0, Math.round(ms / 1000))}s`;
 
 export function renderCreation({ jobs, params, agent, changes = [], draft = {} }, { icon, link, renderQuestions }) {
   const requested = params.creation;
@@ -61,25 +65,21 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
             : job.planMode === 'full'
               ? 'The plan opens here when it’s ready.'
               : 'The proposal opens here when it’s ready.';
-    const lastLog =
-      String(job.logs?.at(-1)?.message || '')
-        .split('\n')
-        .map((line) => line.trim())
-        .find(Boolean) || '';
-    const detail =
-      job.status === 'awaiting-input'
-        ? 'Answer below to continue this request.'
-        : job.status === 'queued'
-          ? blocking
-            ? 'Answer the current request or let it finish to continue.'
-            : agent.connected
-              ? 'Your agent picks this up when the current request finishes.'
-              : 'The request starts as soon as your coding session connects.'
+    const lede = blocking
+      ? 'Another request is ahead of this one. Answer it or let it finish to continue.'
+      : job.status === 'queued'
+        ? agent.connected
+          ? 'Your request is in the queue. Your agent picks it up next.'
+          : 'Your request is waiting for your agent to connect.'
+        : job.status === 'awaiting-input'
+          ? 'Your agent needs an answer before it can continue.'
           : job.status === 'failed'
-            ? 'Review the result below before trying again.'
+            ? 'The request stopped before it finished.'
             : job.status === 'cancelled'
-              ? 'Your idea is saved. Resume it when you’re ready.'
-              : lastLog || 'Progress will appear here as the agent works.';
+              ? 'This request ended. Your idea is saved.'
+              : job.planMode === 'full'
+                ? 'Your agent is drafting the plan. Nothing is written to your project until it lands.'
+                : 'Your agent is drafting the proposal. Nothing is written to your project until it lands.';
     const startedAt = Date.parse(job.createdAt);
     const elapsed = Number.isFinite(startedAt) ? (live ? Date.now() : Date.parse(job.updatedAt) || startedAt) - startedAt : null;
     const elapsedTime =
@@ -93,7 +93,7 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
     if (job.status === 'completed')
       return {
         header,
-        content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="completed" data-awaiting-input="false"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">Opening the proposal…</h1><section class="creation-panel" aria-label="Request status"><span class="creation-dot" aria-hidden="true"></span><div class="creation-live"><strong>Your plan is ready</strong></div><p class="creation-detail">The proposal opens as soon as it is ready.</p></section></div></div></section>`,
+        content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="completed" data-awaiting-input="false"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">Opening the proposal…</h1><p class="creation-lede">The proposal opens by itself in a moment.</p><section class="creation-panel" aria-label="Request status"><div class="creation-head"><span class="creation-dot" aria-hidden="true"></span><strong>Your plan is ready</strong></div></section></div></div></section>`,
       };
     const attachments = (job.attachments || [])
       .map((file) => {
@@ -101,14 +101,25 @@ export function renderCreation({ jobs, params, agent, changes = [], draft = {} }
         return `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer"${image ? ' data-image-preview aria-haspopup="dialog"' : ''}>${image ? `<img src="${e(file.url)}" alt="${e(file.name)}">` : `<span>${e(file.name)}</span>`}</a>`;
       })
       .join('');
+    const facts = `<div class="creation-facts"><span>Change <b>${e(job.change || 'to be named')}</b></span>${job.branch ? `<span>Branch <b>${e(job.branch)}</b></span>` : ''}<span>Plan <b>${job.planMode === 'full' ? 'Full plan' : 'Next artifact'}</b></span></div>`;
     const idea =
       job.message || attachments
-        ? `<div class="creation-idea"><span class="creation-mark" aria-hidden="true"></span><strong>Your idea</strong><p>${e(job.message)}</p>${attachments}</div>`
+        ? `<div class="creation-idea">${job.message ? `<p class="creation-quote">${e(job.message)}</p>` : ''}${attachments}${facts}</div>`
         : '';
-    const panel = `<section class="creation-panel" aria-label="Request status"><span class="creation-dot" aria-hidden="true"></span><div class="creation-live"><strong>${e(activity)}</strong>${elapsedTime}</div><p class="creation-detail${job.status === 'running' ? ' working-text' : ''}">${e(detail)}</p>${blocking ? '<button type="button" class="button primary creation-queue-action" data-requests-toggle>View current request</button>' : ''}${renderQuestions ? renderQuestions(job) : ''}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}<p class="creation-updated"><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></p></section>`;
+    const steps = ['queued', 'running', 'awaiting-input'].includes(job.status)
+      ? `<ol class="creation-steps" aria-label="Planning documents">${['Proposal', 'Specs', 'Design', 'Tasks']
+          .map((name, index) => {
+            const current = index === 0 && job.status !== 'queued';
+            return `<li class="${current ? 'done' : 'pending'}"><span class="creation-step-mark" aria-hidden="true">${current ? '✓' : ''}</span><span>${name}</span><span class="creation-step-state">${current ? (job.status === 'awaiting-input' ? 'Waiting for you' : 'Drafting') : 'Queued'}</span></li>`;
+          })
+          .join('')}</ol>`
+      : '';
+    const questionDialog = renderQuestions ? renderQuestions(job, undefined, 'waiting') : '';
+    const questions = renderQuestions ? renderQuestions(job, undefined, 'history') : '';
+    const panel = `<section class="creation-panel" aria-label="Request status"><div class="creation-head"><span class="creation-dot" aria-hidden="true"></span><strong>${e(activity)}</strong>${elapsedTime}</div>${idea}${steps}${blocking ? '<button type="button" class="button primary creation-queue-action" data-requests-toggle>View current request</button>' : ''}${questions}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}</section>`;
     return {
       header,
-      content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="${e(job.status)}" data-awaiting-input="${waiting}"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">${e(title)}</h1>${idea}${panel}<footer class="creation-foot"><p class="creation-note">${e(note)}</p>${cancel}${actions ? `<div class="creation-actions">${actions}</div>` : ''}</footer></div></div></section>`,
+      content: `<section class="studio studio-creation" id="studio" data-studio data-stage="shape" data-pane="conversation" data-request-status="${e(job.status)}" data-awaiting-input="${waiting}"><div class="creation-scroll"><div class="creation-col"><h1 class="creation-heading">${e(title)}</h1><p class="creation-lede">${e(lede)}</p>${panel}<footer class="creation-foot"><p class="creation-note">${e(note)}</p>${questionDialog ? '<button type="button" class="button" data-question-open>Answer question</button>' : ''}${cancel}${actions ? `<div class="creation-actions">${actions}</div>` : ''}${draft.creationId ? '<p class="creation-note" data-draft-feedback role="status" aria-live="polite" hidden></p>' : ''}</footer></div></div>${questionDialog ? `<dialog class="agent-question-dialog" id="question-dialog" aria-label="Your agent needs an answer">${questionDialog}</dialog>` : ''}</section>`,
     };
   }
   const pending = jobs.filter((item) => item.action === 'start-plan' && ['queued', 'running', 'awaiting-input'].includes(item.status));

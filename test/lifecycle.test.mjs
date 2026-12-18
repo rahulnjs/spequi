@@ -221,7 +221,7 @@ test('guided flow keeps update and review together and applies from the diff', a
   const viewer = await startServer({ root, port: 0, quiet: true }); t.after(() => viewer.close());
   const get = async view => readyDocument(viewer.origin + '/?change=flow&plan=specs/app/spec.md&view=' + view);
   let document = await get('studio');
-  assert.equal(document.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Finish planning');
+  assert.equal(document.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Publish Spec');
   assert.equal(document.querySelector('#studio-planning-tools'), null);
   assert.match(document.querySelector('.studio-document').textContent, /welcome message/);
   assert.ok(document.querySelector('#studio-composer'));
@@ -299,7 +299,7 @@ test('Finish planning retains a ready draft until clicked and moves it to Review
   await updateJob(root, job.id, owned.claimToken, 'finish', 'Plan ready');
   const viewer = await startServer({ root, port: 0, quiet: true }); t.after(() => viewer.close());
   const build = await readyDocument(viewer.origin + '/?change=new-plan&view=studio');
-  assert.equal(build.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Finish planning');
+  assert.equal(build.querySelector('#studio-action-finish-planning button').textContent.trim(), 'Publish Spec');
   assert.equal(Boolean(build.querySelector('#studio-command-apply')), false);
   assert.equal((await listDrafts(root)).length, 1);
   const post = token => fetch(viewer.origin + '/api/lifecycle/actions', { method: 'POST', headers: { Origin: viewer.origin, 'X-CSRF-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish-planning', change: 'new-plan' }) });

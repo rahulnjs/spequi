@@ -15,7 +15,11 @@ const stages = [
 ];
 const feedback = '<div data-lifecycle-feedback role="status" aria-live="polite"></div>';
 const elapsedLabel = (ms) =>
-  ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+  ms >= 3600000
+    ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+    : ms >= 60000
+      ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
+      : `${Math.max(0, Math.round(ms / 1000))}s`;
 const fields = (action, change) =>
   `<input type="hidden" name="action" value="${e(action)}"><input type="hidden" name="change" value="${e(change)}">`;
 
@@ -39,6 +43,19 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
   if (!selected)
     return renderCreation({ jobs, params, agent, changes, draft }, { ...helpers, renderQuestions: jobQuestions });
   const state = await lifecycleState(root, selected.id, { jobs, selected, getReadiness });
+  // A new spec keeps its request page until the agent has written the first planning document.
+  const firstPlan =
+    state.pending?.action === 'start-plan'
+      ? state.pending
+      : (jobs || []).find(
+          (job) =>
+            job.action === 'start-plan' && job.change === selected.id && (job.id === params.creation || job.id === draft?.creationId),
+        );
+  if (firstPlan && !(selected.files || []).length)
+    return renderCreation(
+      { jobs, params: { ...params, creation: firstPlan.id }, agent, changes, draft },
+      { ...helpers, renderQuestions: jobQuestions },
+    );
   const planningNotes = await listComments(root, artifactReviewID(selected.id));
   const isSent = commentIsSent(state.jobs, selected.id, artifactReviewID(selected.id));
   const stage = stages.some(([id]) => id === params.stage) ? params.stage : 'shape';
@@ -148,7 +165,7 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
         ? ''
         : !state.readiness.planningComplete
           ? action('plan-next', state.readiness.nextArtifact ? `Create ${state.readiness.nextArtifact}` : 'Create next artifact', true)
-          : action('finish-planning', 'Finish planning', true);
+          : action('finish-planning', 'Publish Spec', true);
     const wantsPush = params.plan === 'publish';
     const showPush = state.readiness?.planningComplete && (wantsPush || (!params.plan && !following));
     if (wantsPush) {
@@ -166,16 +183,8 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
       toolbar = '';
       canvas = `<section class="studio-plan-ready" aria-labelledby="studio-plan-ready-title"><h1 id="studio-plan-ready-title">Push spec files</h1><p>Keep your proposal, specs, design and tasks together in your Git repository.</p>${await renderPlanGit(root, selected, Boolean(state.pending), icon, true)}</section>`;
       footer = state.building
-        ? action('finish-planning', 'Finish planning')
-        : link(
-            'Review the plan',
-            {
-              change: selected.id,
-              view: 'rendered',
-              doc: selected.files.find((file) => file.endsWith('/proposal.md')) || selected.files[0],
-            },
-            'button',
-          );
+        ? action('finish-planning', 'Publish Spec')
+        : `<div class="studio-action"><form data-lifecycle-form id="studio-action-finish-push" action="/api/lifecycle/actions" method="post">${fields('finish-planning', selected.id)}<input type="hidden" name="finish" value="yes"><button type="submit" class="button primary">Finish planning</button>${feedback}</form></div>`;
     }
   } else {
     ({ canvas, footer } = await renderWorkflow({ root, selected, state }, { icon, link, badge, action }));
@@ -209,6 +218,6 @@ export async function renderStudio({ root, selected, jobs, agent, params = {}, c
     header,
     plan: selectedPlan,
     followComplete,
-    content: `<section class="studio" id="studio" data-studio data-readiness-pending="${!selected.archived && !state.readiness && !state.error}" data-awaiting-input="${latestQuestion}" data-stage="${stage}" data-pane="${base.pane}"><nav class="studio-mobile-panes" aria-label="Studio panes"><button type="button" data-studio-pane="document" aria-pressed="${base.pane === 'document'}">Document</button><button type="button" data-studio-pane="conversation" aria-pressed="${base.pane === 'conversation'}">Conversation${latestQuestion ? ' · Answer needed' : ''}</button></nav><div class="studio-body" id="studio-body"><section class="studio-canvas" aria-label="${e(stages.find(([id]) => id === stage)[1])} canvas">${toolbar ? `<div class="studio-canvas-toolbar">${toolbar}</div>` : ''}<div class="studio-canvas-body" id="studio-canvas-body">${canvas}</div></section><aside class="studio-conversation" aria-label="Change conversation"><header><div><h2>Conversation</h2>${commentCount}</div><div class="studio-head-actions">${updateForm}<button type="button" class="button studio-expand" data-studio-expand aria-expanded="false" aria-controls="studio-body" aria-label="Expand conversation" title="Expand conversation">${icon('panel')}<span data-studio-expand-label hidden>Expand conversation</span></button></div></header>${pendingQuestion ? `<div class="studio-pinned-question">${question(state.pending, pendingQuestion)}</div>` : ''}<div class="studio-thread" id="studio-thread">${conversation(state.jobs, agent, icon, { promotedQuestion: pendingQuestion?.id })}${noteCards}</div>${composer}</aside></div><footer class="studio-footer"><div><strong>${latestQuestion ? 'Reply in the conversation to continue' : planningComplete ? 'Planning is complete' : stage === 'shape' || state.building ? 'Finish planning to open Review' : selected.archived ? 'This change is archived' : 'Finish at your own pace'}</strong><span ${latestQuestion ? 'hidden' : ''}>${state.pending ? 'The current request and its progress stay in the conversation.' : planningComplete ? 'Push the spec files to keep the plan in your Git history.' : stage === 'shape' || state.building ? 'Planning documents are ready when all required artifacts have been created.' : 'Validation and verification are optional, separate actions.'}</span></div>${latestQuestion ? '<button type="button" class="button primary" data-studio-question-jump>Answer question</button>' : footer}<div class="studio-footer-feedback" id="studio-action-feedback" role="status" aria-live="polite"></div></footer></section>`,
+    content: `<section class="studio" id="studio" data-studio data-readiness-pending="${!selected.archived && !state.readiness && !state.error}" data-awaiting-input="${latestQuestion}" data-stage="${stage}" data-pane="${base.pane}"><nav class="studio-mobile-panes" aria-label="Studio panes"><button type="button" data-studio-pane="document" aria-pressed="${base.pane === 'document'}">Document</button><button type="button" data-studio-pane="conversation" aria-pressed="${base.pane === 'conversation'}">Conversation${latestQuestion ? ' · Answer needed' : ''}</button></nav><div class="studio-body" id="studio-body"><section class="studio-canvas" aria-label="${e(stages.find(([id]) => id === stage)[1])} canvas">${toolbar ? `<div class="studio-canvas-toolbar">${toolbar}</div>` : ''}<div class="studio-canvas-body" id="studio-canvas-body">${canvas}</div></section><aside class="studio-conversation" aria-label="Change conversation"><header><div><h2>Conversation</h2>${commentCount}</div><div class="studio-head-actions">${updateForm}<button type="button" class="button studio-expand" data-studio-expand aria-expanded="false" aria-controls="studio-body" aria-label="Expand conversation" title="Expand conversation">${icon('panel')}<span data-studio-expand-label hidden>Expand conversation</span></button></div></header><div class="studio-thread" id="studio-thread">${conversation(state.jobs, agent, icon)}${noteCards}</div>${composer}</aside></div><footer class="studio-footer"><div><strong>${latestQuestion ? 'Answer the question to continue' : planningComplete ? 'Planning is complete' : stage === 'shape' || state.building ? 'Finish planning to open Review' : selected.archived ? 'This change is archived' : 'Finish at your own pace'}</strong><span ${latestQuestion ? 'hidden' : ''}>${state.pending ? 'The current request and its progress stay in the conversation.' : planningComplete ? 'Push the spec files to keep the plan in your Git history.' : stage === 'shape' || state.building ? 'Planning documents are ready when all required artifacts have been created.' : 'Validation and verification are optional, separate actions.'}</span></div>${latestQuestion ? '<button type="button" class="button primary" data-studio-question-jump>Answer question</button>' : footer}<div class="studio-footer-feedback" id="studio-action-feedback" role="status" aria-live="polite"></div></footer>${pendingQuestion ? `<dialog class="agent-question-dialog" id="question-dialog" aria-label="Your agent needs an answer">${question(state.pending, pendingQuestion)}</dialog>` : ''}</section>`,
   };
 }

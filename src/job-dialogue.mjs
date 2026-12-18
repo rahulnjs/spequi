@@ -37,16 +37,22 @@ export async function askJob(root, id, token, { message, options = [] }) {
     return { job: job.id, status: job.status, question };
   });
 }
-export async function answerJob(root, id, { questionId, answer }) {
-  if (typeof answer !== 'string' || !answer.trim() || answer.length > 6000) throw new Error('Write an answer of 1–6,000 characters');
+export async function answerJob(root, id, { questionId, answer, skip }) {
+  const skipped = skip === 'yes' || skip === true;
+  if (!skipped && (typeof answer !== 'string' || !answer.trim() || answer.length > 6000))
+    throw new Error('Write an answer of 1–6,000 characters');
   return update(root, id, (job) => {
     const question = job.questions?.at(-1);
     if (job.status !== 'awaiting-input' || !question || question.id !== questionId || question.answeredAt)
       throw new Error('This question is no longer waiting for an answer. Refresh the viewer.');
-    question.answer = answer.trim();
+    question.answer = skipped ? 'Skipped. Decide it yourself and record the assumption in the planning document.' : answer.trim();
+    if (skipped) question.skipped = true;
     question.answeredAt = new Date().toISOString();
     job.status = 'running';
-    job.logs.push({ at: question.answeredAt, message: 'Continuing with your answer.' });
+    job.logs.push({
+      at: question.answeredAt,
+      message: skipped ? 'Skipped. Your agent decides and continues.' : 'Continuing with your answer.',
+    });
     return { job: job.id, status: job.status, question };
   });
 }

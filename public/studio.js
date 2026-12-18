@@ -108,15 +108,19 @@
     });
   }
   function revealQuestion(studio, focus = false) {
-    const question = studio?.querySelector('[data-studio-question]'),
-      thread = document.getElementById('studio-thread');
-    if (!question) return;
-    if (thread?.contains(question)) {
-      const questionBox = question.getBoundingClientRect?.(),
-        threadBox = thread.getBoundingClientRect?.();
-      if (threadBox?.height > 0 && questionBox) thread.scrollTop += questionBox.top - threadBox.top - 18;
-    }
-    if (focus) question.focus({ preventScroll: true });
+    openQuestionDialog();
+    if (focus) studio?.querySelector('[data-studio-question]')?.focus({ preventScroll: true });
+  }
+  function openQuestionDialog(dialog = document.getElementById('question-dialog')) {
+    if (!dialog?.showModal || dialog.open || dialog.dataset.dismissed === 'true') return;
+    dialog.showModal();
+    dialog.addEventListener(
+      'close',
+      () => {
+        dialog.dataset.dismissed = 'true';
+      },
+      { once: true },
+    );
   }
   function synchronizeExpansion() {
     const studio = document.getElementById('studio');
@@ -133,7 +137,11 @@
     }
   }
   function elapsedLabel(ms) {
-    return ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+    return ms >= 3600000
+      ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+      : ms >= 60000
+        ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
+        : `${Math.max(0, Math.round(ms / 1000))}s`;
   }
   function synchronizeElapsed() {
     for (const node of document.querySelectorAll('[data-elapsed][data-elapsed-live]')) {
@@ -186,6 +194,7 @@
     synchronizePane();
     synchronizeElapsed();
     if (question && (!place || place.question !== question.dataset.studioQuestion)) revealQuestion(studio);
+    openQuestionDialog();
     if (pendingFileNavigation) {
       const requested = pendingFileNavigation;
       if (
@@ -280,6 +289,15 @@
       studio.querySelector(`[data-studio-pane="${studio.dataset.pane}"]`)?.focus();
   });
   document.addEventListener('click', (event) => {
+    const questionOpen = event.target.closest('[data-question-open]');
+    if (questionOpen) {
+      const dialog = document.getElementById('question-dialog');
+      if (dialog) {
+        delete dialog.dataset.dismissed;
+        openQuestionDialog(dialog);
+      }
+      return;
+    }
     const button = event.target.closest('[data-studio-pane]'),
       studio = document.getElementById('studio');
     if (button && studio) {

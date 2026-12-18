@@ -221,24 +221,17 @@
     navigationRequests = 0,
     navigationGeneration = 0,
     backgroundXHR = null;
-  const progressBar = document.createElement('div');
-  progressBar.id = 'page-progress';
-  progressBar.setAttribute('aria-hidden', 'true');
-  progressBar.append(document.createElement('span'));
-  document.body.append(progressBar);
   let progressTimer;
   function showProgress() {
     if (progressTimer) return;
     progressTimer = setTimeout(() => {
       progressTimer = null;
-      progressBar.classList.add('active');
       document.getElementById('workspace')?.setAttribute('aria-busy', 'true');
     }, 140);
   }
   function hideProgress() {
     clearTimeout(progressTimer);
     progressTimer = null;
-    progressBar.classList.remove('active');
     document.getElementById('workspace')?.removeAttribute('aria-busy');
   }
   function settleProgress() {
@@ -353,12 +346,31 @@
     }, 400);
   }
   let applyingRequest = null;
-  let refreshTimer;
+  let refreshTimer, deferTimer;
   function refresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(refreshWorkspace, 150);
   }
-  function refreshWorkspace() {
+  // A lost or early update is corrected the next time the server reports request states.
+  const unsettled = new Set(['queued', 'running', 'awaiting-input']);
+  function reconcile(states) {
+    const workspace = document.getElementById('workspace');
+    if (!Array.isArray(states) || !workspace) return;
+    let rendered;
+    try {
+      rendered = new Map(JSON.parse(workspace.dataset.requestState || '[]').map(([id, status]) => [id, status]));
+    } catch {
+      return;
+    }
+    const change = workspace.dataset.change;
+    if (
+      states.some(([id, owner, status]) =>
+        rendered.has(id) ? rendered.get(id) !== status : Boolean(owner) && owner === change && unsettled.has(status),
+      )
+    )
+      refresh();
+  }
+  function refreshWorkspace(force = false) {
     if (sourcePending.size || navigationRequests || applyingRequest) {
       pendingRefresh = true;
       return;
@@ -373,13 +385,30 @@
       return;
     }
     if (
-      document.activeElement?.matches('input,textarea,select') ||
-      document.getElementById('apply-dialog')?.open ||
-      document.querySelector('dialog[open]')
+      !force &&
+      (document.activeElement?.matches('input,textarea,select') ||
+        document.getElementById('apply-dialog')?.open ||
+        document.querySelector('dialog[open]'))
     ) {
       pendingRefresh = true;
+      // workflow.js remembers lifecycle fields across a swap, so a held focus cannot defer an update forever.
+      if (
+        !deferTimer &&
+        document.activeElement?.closest('[data-lifecycle-form]') &&
+        !document.getElementById('apply-dialog')?.open &&
+        !document.querySelector('dialog[open]')
+      )
+        deferTimer = setTimeout(() => {
+          deferTimer = null;
+          const active = document.activeElement;
+          if (document.getElementById('apply-dialog')?.open || document.querySelector('dialog[open]')) return;
+          if (active?.matches('input,textarea,select') && !active.closest('[data-lifecycle-form]')) return;
+          refreshWorkspace(true);
+        }, 2500);
       return;
     }
+    clearTimeout(deferTimer);
+    deferTimer = null;
     refreshing = true;
     pendingRefresh = false;
     remember();
@@ -829,7 +858,10 @@
         const message = JSON.parse(event.data);
         if (message.type === 'changed' && (!message.change || message.change === document.getElementById('workspace')?.dataset.change))
           refresh();
-        if (message.type === 'requests') document.dispatchEvent(new window.CustomEvent('requests-updated'));
+        if (message.type === 'requests') {
+          document.dispatchEvent(new window.CustomEvent('requests-updated'));
+          reconcile(message.states);
+        }
         if (message.type === 'readiness' && message.change === document.getElementById('workspace')?.dataset.change) refresh();
         if (['agent', 'heartbeat', 'connected', 'permission'].includes(message.type)) updateAgent();
       } catch {}
@@ -1073,9 +1105,10 @@
     if (note) {
       if (info.pending) note.textContent = `Spequi ${info.pending.version} is downloaded. It applies the next time this project starts.`;
       else if (info.development) note.textContent = `Spequi ${info.current}`;
-      else if (info.unavailable) note.textContent = `Spequi ${info.current} · Update check unavailable offline`;
+      else if (info.unavailable) note.textContent = '';
       else if (info.available) note.textContent = `Downloading Spequi ${info.latest}…`;
       else note.textContent = `Spequi ${info.current} · Up to date`;
+      note.hidden = !note.textContent;
     }
     if (info.activated && read(MUTE) !== 'yes' && read(SEEN) !== info.activated.to) {
       write(SEEN, info.activated.to);

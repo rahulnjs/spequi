@@ -2,7 +2,8 @@
   const identities = new Map();
   const drafts = new Map(),
     feedback = new Map(),
-    busy = new Set();
+    busy = new Set(),
+    edited = new Set();
   const scope = () => document.getElementById('workspace')?.dataset.change || 'project';
   const key = (form) => `${form.dataset.requestScope || scope()}:${form.id}`;
   window.spequiQuestionForm = (job, question, prefix = 'request') => {
@@ -112,7 +113,9 @@
           if (input.name === field.name) {
             if (field.type === 'radio') {
               if (input.value === field.value) input.checked = field.checked;
-            } else input.value = field.value;
+            }
+            // An untouched empty memory must not erase a value the server just filled in.
+            else if (field.value || edited.has(`${id}:${field.name}`) || !input.value) input.value = field.value;
           }
       }
       const message = feedback.get(id);
@@ -125,10 +128,34 @@
         }
       }
     }
+    offerAgentDraft();
+  }
+  // A draft nobody typed is offered next to the field, never pasted over the user's own words.
+  function offerAgentDraft() {
+    const help = document.getElementById('plan-message-help');
+    if (help) help.querySelector('[data-use-agent-draft]')?.remove();
+    for (const editor of document.querySelectorAll('#plan-publish-form [name=message][data-agent-draft]')) {
+      const draft = editor.dataset.agentDraft || '';
+      if (!help || !draft || editor.readOnly || draft.trim() === editor.value.trim()) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'text-button plan-use-draft';
+      button.dataset.useAgentDraft = '';
+      button.textContent = 'Use the agent draft';
+      button.addEventListener('click', () => {
+        editor.value = draft;
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        button.remove();
+        editor.focus();
+      });
+      help.append(' ', button);
+    }
   }
   document.addEventListener('input', (event) => {
     const form = event.target.closest('[data-lifecycle-form]');
-    if (form) remember(form);
+    if (!form) return;
+    if (event.target.name) edited.add(`${key(form)}:${event.target.name}`);
+    remember(form);
   });
   document.addEventListener('change', (event) => {
     const form = event.target.closest('[data-lifecycle-form]');
@@ -167,6 +194,38 @@
       dialog.showModal();
     });
   }
+  function confirmFinishWithoutPush() {
+    const dialog = document.getElementById('plan-finish-dialog');
+    if (!dialog || dialog.open) return Promise.resolve(false);
+    dialog.returnValue = 'cancel';
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+      dialog.showModal();
+    });
+  }
+  function confirmDeletePlan(form) {
+    const dialog = document.getElementById('plan-delete-dialog');
+    if (!dialog || dialog.open) return Promise.resolve(false);
+    const name = dialog.querySelector('[data-delete-change]');
+    if (name) name.textContent = form.querySelector('[name=change]')?.value || '';
+    dialog.returnValue = 'cancel';
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+      dialog.showModal();
+    });
+  }
+  // "Let your agent decide" submits the reply form with a skip flag instead of a typed answer.
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-lifecycle-skip]'),
+      form = button?.closest('[data-lifecycle-form]');
+    if (!form) return;
+    const flag = document.createElement('input');
+    flag.type = 'hidden';
+    flag.name = 'skip';
+    flag.value = 'yes';
+    form.append(flag);
+    form.requestSubmit();
+  });
   document.addEventListener(
     'submit',
     async (event) => {
@@ -198,7 +257,10 @@
       }
       if (payload.questionId) {
         payload.answer = [payload.choice, payload.answer?.trim()].filter(Boolean).join('\n\n');
-        if (!payload.answer) {
+        if (payload.skip === 'yes') {
+          delete payload.answer;
+          form.querySelector('[name=skip]')?.remove();
+        } else if (!payload.answer) {
           show(form, 'Choose an option or write an answer to continue.', true);
           return;
         }
@@ -209,11 +271,9 @@
         const editor = document.querySelector('#plan-publish-form [name=message]');
         // Once a draft sits in the field, the spark hands the next one to the attached agent.
         if (editor?.value.trim()) payload.prefer = 'agent';
-        if (editor) {
-          remember(editor.form);
-          editor.readOnly = true;
-        }
+        if (editor) remember(editor.form);
       }
+      if (form.hasAttribute('data-delete-plan') && !(await confirmDeletePlan(form))) return;
       remember(form);
       busy.add(id);
       form.setAttribute('aria-busy', 'true');
@@ -263,8 +323,15 @@
           response = await sendRequest();
           result = await response.json();
         }
+        if (!response.ok && result.code === 'finish_confirmation_required') {
+          if (!(await confirmFinishWithoutPush())) return;
+          payload.confirmed = 'yes';
+          response = await sendRequest();
+          result = await response.json();
+        }
         if (response.status === 403) throw new Error('Local session verification failed. Reload the viewer and retry.');
         if (!response.ok) throw new Error(result.error || 'The workflow could not run. Refresh readiness and retry.');
+        if (payload.questionId) document.getElementById('question-dialog')?.close();
         const message =
           result.summary ||
           (result.job
@@ -277,7 +344,7 @@
                 ? 'Workflow cancelled.'
                 : payload.questionId
                   ? 'Answer saved. Your agent can continue.'
-                  : 'Readiness refreshed.');
+                  : '');
         if (payload.questionId || endpoint.endsWith('/cancel')) {
           document.dispatchEvent(new window.CustomEvent('requests-updated'));
           void window.spequiRefreshAgent?.();
@@ -317,7 +384,7 @@
         // A background workspace refresh replaces #workspace without changing the URL, so match on the page instead.
         if (result.url && page === location.pathname + location.search) {
           const isCurrentChange = result.job?.change && result.job.change === document.getElementById('workspace')?.dataset.change;
-          if (result.finishedPlanning) {
+          if (result.finishedPlanning || result.deleted) {
             // Swap in place so the page shows the navigation progress instead of a frozen reload.
             const link = document.createElement('a');
             link.href = result.url;

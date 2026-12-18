@@ -227,7 +227,7 @@ test('Studio runs the real same-session conversation, revision, preview, apply a
   assert.equal((await post(`/api/previews/${preview.id}/apply`)).status, 400);
 });
 
-test('Studio reveals new questions from the beginning and preserves reading position across refreshes', async () => {
+test('Studio questions open in a dialog without moving the thread, and reading position survives refreshes', async () => {
   const content = () => `<div id="workspace" data-change="flow" data-view="studio" data-workspace-mode="build" data-refresh-url="/?change=flow&view=studio&pane=document"><aside id="navigation"></aside><section id="studio" data-stage="shape" data-pane="document"><div class="studio-body" id="studio-body"><section class="studio-canvas"></section><aside class="studio-conversation"><button data-studio-expand aria-expanded="false">Expand conversation</button><div id="studio-thread"><section data-studio-question="first" tabindex="-1"><input name="choice"></section></div></aside></div><button data-studio-question-jump>Answer question</button></section></div>`;
   const { document, window } = parseHTML(content());
   let active;
@@ -240,7 +240,7 @@ test('Studio reveals new questions from the beginning and preserves reading posi
   };
   const thread = geometry();
   vm.runInNewContext(await fs.readFile(new URL('../public/studio.js', import.meta.url), 'utf8'), { document, window, URL, URLSearchParams, setInterval: () => 0, clearInterval() {}, location: { href: 'http://localhost/?change=flow&view=studio' } });
-  assert.equal(thread.scrollTop, 182);
+  assert.equal(thread.scrollTop || 0, 0);
   assert.equal(active, undefined); // Receiving a question must not steal typing focus.
   document.querySelector('[data-studio-expand]').click();
   assert.equal(document.querySelector('#studio').dataset.conversationExpanded, 'true');
@@ -255,7 +255,7 @@ test('Studio reveals new questions from the beginning and preserves reading posi
   assert.equal(document.querySelector('#studio').dataset.conversationExpanded, 'true');
   assert.ok(document.getElementById('navigation'));
   document.querySelector('[data-studio-question-jump]').click();
-  assert.equal(nextThread.scrollTop, 182);
+  assert.equal(nextThread.scrollTop, 360);
   assert.equal(active, document.querySelector('[data-studio-question]'));
   assert.equal(document.querySelector('#studio').dataset.pane, 'conversation');
   document.querySelector('[data-studio-expand]').click();
@@ -264,7 +264,7 @@ test('Studio reveals new questions from the beginning and preserves reading posi
   document.dispatchEvent(new window.Event('htmx:beforeRequest'));
   document.querySelector('[data-studio-question]').dataset.studioQuestion = 'second';
   document.dispatchEvent(new window.Event('htmx:afterSwap'));
-  assert.equal(nextThread.scrollTop, 182);
+  assert.equal(nextThread.scrollTop, 360);
 });
 
 test('the Studio composer sends explicit read-only intent and retains a failed draft', async () => {

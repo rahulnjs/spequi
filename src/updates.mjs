@@ -50,18 +50,23 @@ function lastJSON(text) {
 
 export async function checkForUpdate(root) {
   const current = metadata.version;
-  try {
-    const { stdout } = await exec(
-      process.execPath,
-      [await npmEntry(), 'view', `${metadata.name}@latest`, 'version', '--json', '--fetch-retries=0', '--fetch-timeout=2500'],
-      { cwd: root, timeout: 4000, maxBuffer: 4096, windowsHide: true },
-    );
-    const latest = JSON.parse(stdout);
-    if (!release(latest) || !release(current)) throw new Error('Invalid release version');
-    return { current, latest, available: newer(latest, current), development: await exists(path.join(packageRoot, '.git')) };
-  } catch {
-    return { current, available: false, unavailable: true };
+  const npm = await npmEntry().catch(() => null);
+  if (!npm) return { current, available: false, unavailable: true };
+  for (const attempt of [1, 2]) {
+    try {
+      const { stdout } = await exec(
+        process.execPath,
+        [npm, 'view', `${metadata.name}@latest`, 'version', '--json', '--fetch-retries=0', '--fetch-timeout=8000'],
+        { cwd: root, timeout: 12000, maxBuffer: 4096, windowsHide: true },
+      );
+      const latest = JSON.parse(stdout);
+      if (!release(latest) || !release(current)) throw new Error('Invalid release version');
+      return { current, latest, available: newer(latest, current), development: await exists(path.join(packageRoot, '.git')) };
+    } catch {
+      if (attempt === 2) break;
+    }
   }
+  return { current, available: false, unavailable: true };
 }
 
 export function releaseNotes(text, from, to) {

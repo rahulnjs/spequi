@@ -41,7 +41,7 @@ import { viewerVersion } from './project.mjs';
 import { conversation } from './conversation-view.mjs';
 import { initializeAnalytics, trackEvent, analyticsConsent, saveAnalyticsConsent } from './analytics.mjs';
 import { sendFeedback } from './feedback-send.mjs';
-import { validateBranch, confirmChangeBranch, saveChangeBranch, branchPalette, switchBranch } from './branches.mjs';
+import { saveChangeBranch, branchPalette, switchBranch } from './branches.mjs';
 import { createPermissions } from './permissions.mjs';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
@@ -96,6 +96,10 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
     });
     response.end(content);
   };
+  // Request state is announced by the request that changed it, never inferred from a file-system event.
+  const announce = (job) => {
+    if (job) broadcast('changed', job.change ? { change: job.change } : {});
+  };
   const server = http.createServer(async (request, response) => {
     try {
       const allowedHosts = [new URL(origin).host, `localhost:${server.address().port}`];
@@ -129,6 +133,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
               if (operation === 'next' && queue.queued && !queue.active) {
                 const job = await claimNext(root, name, sessionId);
                 if (job) {
+                  announce(job);
                   result = { job };
                   break;
                 }
@@ -144,8 +149,10 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             await stopPolling(root, name, sessionId, pollId);
           }
         } else if (operation === 'report') result = await reportSession(root, { ...payload.report, agent: name });
-        else if (operation === 'ask') result = await askJob(root, payload.id, payload.token, payload);
-        else if (operation === 'input') {
+        else if (operation === 'ask') {
+          result = await askJob(root, payload.id, payload.token, payload);
+          announce(await getJob(root, payload.id));
+        } else if (operation === 'input') {
           const seconds = Number(payload.wait || 0);
           if (!Number.isFinite(seconds) || seconds < 0 || seconds > 300) throw new Error('Wait must be between 0 and 300 seconds');
           const deadline = Date.now() + seconds * 1000;
@@ -157,7 +164,10 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         } else if (['log', 'finish', 'fail'].includes(operation)) {
           result = await updateJob(root, payload.id, payload.token, operation, payload.message);
           // A commit message never edits planning files, so keeping readiness avoids a needless recheck.
-          if (operation !== 'log' && result.action !== 'commit-message') state.invalidate(result.change);
+          if (operation !== 'log') {
+            if (result.action !== 'commit-message') state.invalidate(result.change);
+            announce(result);
+          }
         } else if (operation === 'list') result = (await jobReader.read()).map(({ claimToken, instructions, ...job }) => job);
         else throw new Error('Unknown agent operation');
         if (!response.destroyed)
@@ -444,29 +454,14 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         const busy = jobs.find((job) => !job.hiddenAt && pendingStatuses.includes(job.status));
         if (busy) throw new Error('Finish or cancel the active request before switching branches.');
         const result = await switchBranch(root, payload.branch);
+        // Record the branch on the change too, so its next request does not move you back.
+        if (/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(payload.change || '')) await saveChangeBranch(root, payload.change, result.branch, true);
         state.invalidate();
         broadcast('agent');
         return send(response, 200, JSON.stringify(result), 'application/json');
       }
       if (url.pathname === '/api/drafts')
         return send(response, 200, JSON.stringify({ draft: await saveDraft(root, payload) }), 'application/json');
-      if (url.pathname === '/api/change-branch') {
-        if ((await listJobs(root)).some((job) => job.change === payload.change && pendingStatuses.includes(job.status)))
-          throw new Error('Wait for this change’s active request to finish before changing its branch.');
-        const branch = await validateBranch(root, payload.branch);
-        const confirmed = await confirmChangeBranch(root, payload.change, branch, payload.confirmBranch);
-        await saveChangeBranch(root, payload.change, branch, confirmed);
-        return send(
-          response,
-          200,
-          JSON.stringify({
-            summary: branch
-              ? `Branch saved. The agent will switch to ${branch} before starting its next request.`
-              : 'Branch preference cleared. Requests will use the current branch.',
-          }),
-          'application/json',
-        );
-      }
       if (url.pathname === '/api/permissions/auto') return send(response, 200, JSON.stringify(permissions.autoAllow()), 'application/json');
       const permissionMatch = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})$/);
       if (permissionMatch)
@@ -508,6 +503,10 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           ? requestCommand(root, payload)
           : requestLifecycle(root, payload, { getReadiness: cachedReadiness }));
         if (result.refreshed) state.invalidate(payload.change);
+        if (result.deleted) {
+          state.invalidate(payload.change);
+          broadcast('changed', { change: payload.change });
+        }
         if (result.finishedPlanning) {
           if (readiness) state.seed(payload.change, readiness);
           broadcast('changed', { change: payload.change });
@@ -614,11 +613,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       }
       const cancelMatch = url.pathname.match(/^\/api\/jobs\/([a-zA-Z0-9_-]+)\/cancel$/);
       if (cancelMatch) {
-        await updateJob(root, cancelMatch[1], null, 'cancel', 'Cancelled in viewer');
+        const cancelled = await updateJob(root, cancelMatch[1], null, 'cancel', 'Cancelled in viewer');
         jobReader.invalidate(cancelMatch[1]);
         await jobReader.read();
-        broadcast('requests');
+        announce(cancelled);
         broadcast('agent');
+        announceRequests();
         return send(
           response,
           200,
@@ -706,6 +706,13 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   broadcast = (type, detail = {}) => {
     for (const client of wss.clients) if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ type, ...detail }));
   };
+  // Clients compare these states with what they rendered, so a missed update heals on the next frame.
+  function announceRequests() {
+    return jobReader.read().then(
+      (jobs) => broadcast('requests', { states: jobs.filter((job) => !job.hiddenAt).map((job) => [job.id, job.change || '', job.status]) }),
+      () => broadcast('requests'),
+    );
+  }
   let timer,
     requestTimer,
     changeScope,
@@ -741,11 +748,11 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       const id = path.basename(watched).match(/^([a-zA-Z0-9_-]+)\.json$/)?.[1];
       if (id) jobReader.invalidate(id);
       clearTimeout(requestTimer);
-      requestTimer = setTimeout(() => broadcast('requests'), 150);
+      requestTimer = setTimeout(announceRequests, 150);
       return;
     }
     if (watched === runtime(root, 'drafts') || watched.startsWith(runtime(root, 'drafts') + path.sep)) {
-      broadcast('requests');
+      announceRequests();
       return;
     }
     if (watched === runtime(root, 'studio') || watched.startsWith(runtime(root, 'studio') + path.sep)) return;

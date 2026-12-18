@@ -6,6 +6,7 @@ import { listJobs, enqueue, pendingStatuses } from './jobs.mjs';
 import { previewResult } from './previews.mjs';
 import { runtime, readJSON, writeJSON, within, withLock } from './files.mjs';
 import { submitDraft, finishDrafts, isPlanningDraft } from './drafts.mjs';
+import { planPushed } from './plan-git.mjs';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const validationPath = (root, change) => runtime(root, 'validation', `${hash(change)}.json`);
@@ -116,6 +117,17 @@ export function lifecycleActions({ selected, readiness, error, pending, preview,
     'Archive change',
     common || planning || (!planning && complete ? 'Use the normal archive action for completed work.' : ''),
   );
+  add(
+    'delete-plan',
+    'Delete spec',
+    selected?.archived
+      ? 'This change is archived.'
+      : pending
+        ? 'Finish or cancel the current workflow first.'
+        : result?.applied
+          ? 'The implementation was applied. Archive the change instead.'
+          : '',
+  );
   return actions;
 }
 
@@ -161,11 +173,25 @@ export async function lifecycleState(root, change = '', { jobs, selected, getRea
   if (building)
     for (const action of ['preview', 'apply', 'validate', 'verify', 'sync-specs', 'archive', 'archive-override'])
       actions[action] = { ...actions[action], enabled: false, reason: 'Finish planning before running this workflow step.' };
+  if (building)
+    actions['delete-plan'] = { ...actions['delete-plan'], enabled: false, reason: 'Delete the draft while planning is in progress.' };
   return { ...state, actions };
 }
 
 export async function requestLifecycle(root, payload, { getReadiness = localReadiness, runCLI = openspecJSON } = {}) {
-  const { action, change = '', message = '', branch, confirmBranch, planMode = 'next', requestKey, draftId, attachments } = payload;
+  const {
+    action,
+    change = '',
+    message = '',
+    branch,
+    confirmBranch,
+    planMode = 'next',
+    requestKey,
+    draftId,
+    attachments,
+    finish,
+    confirmed,
+  } = payload;
   if (typeof change !== 'string' || change.length > 160) throw new Error('Invalid change name');
   const allowed = [
     'start-plan',
@@ -182,6 +208,7 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
     'sync-specs',
     'archive',
     'archive-override',
+    'delete-plan',
   ];
   if (!allowed.includes(action)) throw new Error('Unknown lifecycle action');
   const lock = await within(root, `.spequi/lifecycle-${hash(change || 'project')}.lock`);
@@ -225,6 +252,20 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
     if (!option?.enabled) throw new Error(option?.reason || 'This lifecycle action is unavailable');
     if (action === 'finish-planning') {
       await finishDrafts(root, change);
+      // From the push stage the same action closes planning and opens Review.
+      if (finish) {
+        if (!(await planPushed(root, change)) && confirmed !== 'yes')
+          throw Object.assign(new Error('These spec files are not pushed to Git yet. Finish planning anyway?'), {
+            code: 'finish_confirmation_required',
+          });
+        const selected = state.selected,
+          doc = selected?.files.find((file) => file.endsWith('/proposal.md')) || selected?.files[0];
+        return {
+          finishedPlanning: true,
+          url: `/?${new URLSearchParams({ change, view: 'rendered', ...(doc ? { doc } : {}) })}`,
+          readiness: state.readiness,
+        };
+      }
       return {
         finishedPlanning: true,
         url: `/?${new URLSearchParams({ change, view: 'studio', stage: 'shape', plan: 'publish' })}`,
@@ -246,6 +287,12 @@ export async function requestLifecycle(root, payload, { getReadiness = localRead
       };
       await writeJSON(validationPath(root, change), validation);
       return { validation };
+    }
+    if (action === 'delete-plan') {
+      if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(change)) throw new Error('Invalid change name');
+      await fs.rm(await within(root, `openspec/changes/${change}`), { recursive: true, force: true });
+      await fs.rm(runtime(root, 'published-plans', `${hash(change)}.json`), { force: true });
+      return { deleted: true, url: '/' };
     }
     const goal =
       message ||

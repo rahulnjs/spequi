@@ -38,20 +38,37 @@ const workingLabel = {
   archive: 'Archiving the change',
 };
 const feedback = '<div data-lifecycle-feedback role="status" aria-live="polite"></div>';
+const questionIcon =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17h.01M9.1 9a3 3 0 1 1 4.6 2.5c-.9.6-1.7 1.2-1.7 2.5"/><circle cx="12" cy="12" r="9"/></svg>';
+const isWaiting = (job, item) => job.status === 'awaiting-input' && !item.answeredAt && item.id === job.questions.at(-1).id;
 export function question(job, item) {
-  const waiting = job.status === 'awaiting-input' && !item.answeredAt && item.id === job.questions.at(-1).id;
-  return `<section class="studio-question" ${waiting ? `data-studio-question="${e(item.id)}" tabindex="-1" aria-labelledby="studio-question-${e(item.id)}"` : ''}><p class="studio-question-text" id="studio-question-${e(item.id)}">${e(item.message)}</p>${item.answeredAt ? `<div class="studio-answer"><strong>Your answer</strong><p>${e(item.answer)}</p></div>` : waiting ? `<form data-lifecycle-form id="studio-answer-${item.id}" action="/api/lifecycle/jobs/${job.id}/reply" method="post"><input type="hidden" name="questionId" value="${item.id}">${item.options.map((option) => `<label class="studio-choice"><input type="radio" name="choice" value="${e(option)}"><span>${e(option)}</span></label>`).join('')}<label for="studio-reply-${item.id}">${item.options.length ? 'Additional context (optional)' : 'Your answer'}</label><textarea id="studio-reply-${item.id}" name="answer" rows="3" maxlength="6000" ${item.options.length ? '' : 'required'}></textarea><button class="button primary" type="submit">Reply & continue</button>${feedback}</form>` : '<p class="muted">This request is no longer waiting for a reply.</p>'}</section>`;
+  const id = e(item.id),
+    waiting = isWaiting(job, item);
+  const head = `<div class="studio-question-head"><span class="studio-question-icon">${questionIcon}</span><div><h3 class="studio-question-title">Your agent needs an answer</h3><p>The conversation is paused until you reply.</p></div></div>`;
+  const options = item.options.length
+    ? `<fieldset class="studio-options"><legend class="studio-options-legend">Answer</legend>${item.options.map((option, index) => `<label class="studio-choice"><input type="radio" name="choice" value="${e(option)}"><span class="studio-choice-key" aria-hidden="true">${String.fromCharCode(65 + index)}</span><span>${e(option)}</span></label>`).join('')}</fieldset>`
+    : '';
+  const form = `<form data-lifecycle-form id="studio-answer-${id}" action="/api/lifecycle/jobs/${job.id}/reply" method="post"><input type="hidden" name="questionId" value="${id}">${options}<label class="studio-reply-label" for="studio-reply-${id}">${item.options.length ? 'Additional context (optional)' : 'Your answer'}</label><textarea id="studio-reply-${id}" name="answer" rows="3" maxlength="6000" ${item.options.length ? '' : 'required'}></textarea><div class="studio-question-foot"><button type="button" class="studio-decide" data-lifecycle-skip>Let your agent decide</button><button class="button primary" type="submit">Reply & continue</button></div>${feedback}</form>`;
+  const answer = item.skipped
+    ? '<div class="studio-answer"><span class="studio-answer-label">Skipped</span><p class="studio-answer-text">Your agent decided this one and recorded the assumption.</p></div>'
+    : `<div class="studio-answer"><span class="studio-answer-label">Your answer</span><p class="studio-answer-text">${e(item.answer)}</p></div>`;
+  const waitingMarkup = waiting ? form : item.answeredAt ? answer : '<p class="muted">This request is no longer waiting for a reply.</p>';
+  return `<section class="studio-question${item.answeredAt ? ' studio-question-answered' : ''}" ${waiting ? `data-studio-question="${id}" tabindex="-1" aria-labelledby="studio-question-${id}"` : ''}>${waiting ? head : ''}<div class="studio-question-body"><p class="studio-question-text" id="studio-question-${id}">${e(item.message)}</p>${waitingMarkup}</div></section>`;
 }
 
-export function jobQuestions(job, skip) {
+export function jobQuestions(job, skip, part) {
   return (job.questions || [])
-    .filter((item) => item.id !== skip)
+    .filter((item) => item.id !== skip && (!part || (part === 'waiting' ? isWaiting(job, item) : !isWaiting(job, item))))
     .map((item) => question(job, item))
     .join('');
 }
 
 const elapsedLabel = (ms) =>
-  ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+  ms >= 3600000
+    ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+    : ms >= 60000
+      ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
+      : `${Math.max(0, Math.round(ms / 1000))}s`;
 export function conversation(jobs, agent = {}, icon = () => '', options = {}) {
   const visible = jobs.filter((job) => !job.hiddenAt);
   if (!visible.length)
@@ -88,7 +105,7 @@ export function conversation(jobs, agent = {}, icon = () => '', options = {}) {
       active && !options.compact
         ? `<div class="studio-progress" role="status"><span class="studio-progress-indicator" ${ownerConnected && job.status === 'running' ? 'data-working' : ''} aria-hidden="true"></span><div class="studio-progress-body"><div class="studio-progress-head"><strong>${e(title)}</strong>${elapsed}</div>${narrative}<p class="studio-progress-meta"><time datetime="${e(job.updatedAt)}">Updated ${e(new Date(job.updatedAt).toLocaleTimeString())}</time></p></div></div>`
         : '';
-    const body = `${job.message || job.attachments?.length ? `<div class="studio-message studio-user"><strong>${e(options.ideaLabel || 'You')}</strong><p>${e(job.message)}</p>${(job.attachments || []).map((file) => `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer">${/^image\/(png|jpeg|webp)$/.test(file.type) ? `<img src="${e(file.url)}" alt="${e(file.name)}">` : ''}<span>${e(file.name)}</span></a>`).join('')}</div>` : ''}<div class="studio-message studio-agent"><div class="studio-message-heading"><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))}</span></div>${jobQuestions(job, options.promotedQuestion)}${progress}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}${pending && !options.compact ? `<form data-lifecycle-form id="studio-cancel-${job.id}" action="/api/jobs/${job.id}/cancel" method="post" ${job.status === 'running' ? `data-studio-stalled-action data-request-owner="${e(job.id)}" ${ownerConnected ? 'hidden' : ''}` : ''}><button type="submit" class="button"${job.status === 'running' ? ` title="${job.origin ? 'The local preview worker stopped. Ending this request frees the queue.' : 'Ending this request does not stop the agent process in your coding tool or undo its edits.'}"` : ''}>${job.status === 'running' ? 'End request' : 'Cancel request'}</button>${feedback}</form>` : ''}</div>`;
+    const body = `${job.message || job.attachments?.length ? `<div class="studio-message studio-user"><strong>${e(options.ideaLabel || 'You')}</strong><p>${e(job.message)}</p>${(job.attachments || []).map((file) => (/^image\/(png|jpeg|webp)$/.test(file.type) ? `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer" data-image-preview aria-haspopup="dialog"><img src="${e(file.url)}" alt="${e(file.name)}" loading="lazy"></a>` : `<a class="comment-image" href="${e(file.url)}" target="_blank" rel="noopener noreferrer"><span>${e(file.name)}</span></a>`)).join('')}</div>` : ''}<div class="studio-message studio-agent"><div class="studio-message-heading"><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))}</span></div>${jobQuestions(job, undefined, 'history')}${progress}${job.result ? `<div class="studio-result ${job.status === 'failed' ? 'studio-error' : ''}">${markdown(job.result)}</div>` : ''}${pending && !options.compact ? `<form data-lifecycle-form id="studio-cancel-${job.id}" action="/api/jobs/${job.id}/cancel" method="post" ${job.status === 'running' ? `data-studio-stalled-action data-request-owner="${e(job.id)}" ${ownerConnected ? 'hidden' : ''}` : ''}><button type="submit" class="button"${job.status === 'running' ? ` title="${job.origin ? 'The local preview worker stopped. Ending this request frees the queue.' : 'Ending this request does not stop the agent process in your coding tool or undo its edits.'}"` : ''}>${job.status === 'running' ? 'End request' : 'Cancel request'}</button>${feedback}</form>` : ''}</div>`;
     return `<section class="studio-exchange" id="studio-job-${job.id}">${historical ? `<details class="studio-history" id="studio-history-${job.id}"><summary><strong>${e(labels[job.action] || job.action)}</strong><span class="${job.status === 'failed' ? 'studio-error' : ''}">${e(statusLabel(job.status))} · ${e(new Date(job.updatedAt).toLocaleTimeString())}</span></summary>${body}</details>` : body}</section>`;
   };
   const history = previous.length

@@ -684,8 +684,16 @@
             location.assign('/?view=studio&new=1');
           } catch (error) {
             deletedDrafts.delete(id);
-            const info = document.querySelector('[data-draft-save-state]') || document.getElementById('studio-action-feedback');
-            if (info) info.textContent = error.message;
+            const info =
+              document.querySelector('[data-draft-feedback]') ||
+              document.querySelector('[data-draft-save-state]') ||
+              document.getElementById('studio-action-feedback');
+            if (info) {
+              info.hidden = false;
+              info.textContent = error.message;
+              info.className = 'error-message';
+            }
+            document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: `Draft not deleted. ${error.message}` } }));
           }
         },
         { once: true },

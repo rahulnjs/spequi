@@ -7,7 +7,9 @@
   const status = dialog.querySelector('[data-branch-status]');
   const confirmButton = dialog.querySelector('[data-branch-confirm]');
   const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
-  const trigger = () => document.querySelector('[data-branch-open]');
+  // Several chips open the palette — the dock, the push stage, the workflow — so it anchors on the one clicked.
+  let origin = null;
+  const trigger = () => (origin?.isConnected ? origin : null);
   let branches = [],
     current = '',
     rows = [],
@@ -16,7 +18,7 @@
     loaded = false,
     unavailable = '';
 
-  // The palette is a popover on the dock chip, not a centred dialog: it grows upward from it.
+  // The palette is a popover on the chip that opened it, not a centred dialog: it grows upward from it.
   function place() {
     const chip = trigger();
     if (!chip) return;
@@ -122,7 +124,7 @@
       const response = await fetch('/api/switch-branch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf() },
-        body: JSON.stringify({ branch: row.name }),
+        body: JSON.stringify({ branch: row.name, change: document.getElementById('workspace')?.dataset.change || '' }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'The branch could not be switched.');
@@ -135,8 +137,9 @@
     }
   }
 
-  function open() {
-    if (dialog.open) return;
+  function open(chip) {
+    if (dialog.open || !chip) return;
+    origin = chip;
     branches = [];
     rows = [];
     index = 0;
@@ -150,7 +153,7 @@
     place();
     render();
     filter.focus();
-    trigger()?.setAttribute('aria-expanded', 'true');
+    chip.setAttribute('aria-expanded', 'true');
     void load();
   }
 
@@ -160,8 +163,9 @@
   });
 
   document.addEventListener('click', (event) => {
-    if (event.target.closest('[data-branch-open]')) {
-      open();
+    const chip = event.target.closest('[data-branch-open]');
+    if (chip) {
+      open(chip);
       return;
     }
     if (event.target.closest('[data-branch-close]')) {

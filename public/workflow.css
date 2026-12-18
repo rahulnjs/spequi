@@ -49,44 +49,9 @@
   max-width: 65ch;
   line-height: 1.7;
 }
-.workflow-branch {
-  padding: 12px 0;
-  border-block: 1px solid var(--line);
-  margin-top: 24px;
-  font-size: 12px;
-}
-.workflow-branch > summary::-webkit-details-marker {
-  display: none;
-}
-.workflow-branch[open] > summary > svg:last-child {
-  transform: rotate(90deg);
-}
-.workflow-branch form {
-  margin-top: 16px;
-}
-.workflow-branch form > div:not([data-lifecycle-feedback]) {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.workflow-branch input:not([type='hidden']) {
-  flex: 1;
-  min-width: 140px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 8px 10px;
-  background: var(--surface);
-  color: var(--text);
-}
 @media (max-width: 760px) {
   .workflow-step {
     gap: 12px;
-  }
-  .workflow-branch input:not([type='hidden']) {
-    font-size: 16px;
-  }
-  .workflow-branch .button {
-    min-height: 44px;
   }
 }
 .workflow-step-actions {

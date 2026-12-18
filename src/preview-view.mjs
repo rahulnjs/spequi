@@ -8,7 +8,11 @@ import { trackDiffFailure } from './analytics.mjs';
 import { renderSourcePreviewTools } from './source-preview-view.mjs';
 
 const elapsedLabel = (ms) =>
-  ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s` : `${Math.max(0, Math.round(ms / 1000))}s`;
+  ms >= 3600000
+    ? `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`
+    : ms >= 60000
+      ? `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
+      : `${Math.max(0, Math.round(ms / 1000))}s`;
 
 export async function getPreviewContext(root, params, jobs, selected) {
   const matching = jobs.filter((job) => job.action === 'preview' && (!selected || jobMatchesChange(job, selected)));

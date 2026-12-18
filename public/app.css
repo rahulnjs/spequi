@@ -3422,6 +3422,7 @@ button.community-card-link {
 .agent-attention-head strong {
   font-weight: 600;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 .agent-attention-icon {
   color: var(--accent);
@@ -3493,6 +3494,7 @@ button.community-card-link {
   line-height: 1.45;
   font-weight: 600;
   letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
 }
 .agent-attention h2 b {
   font-weight: 650;
@@ -3504,6 +3506,7 @@ button.community-card-link {
   line-height: 1.65;
   color: var(--text);
   max-width: 66ch;
+  overflow-wrap: anywhere;
 }
 .agent-attention-raw {
   margin-top: 13px;
@@ -3634,45 +3637,6 @@ button.community-card-link {
   .agent-attention-actions {
     width: 100%;
     justify-content: flex-end;
-  }
-}
-#page-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  z-index: 60;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.16s ease-out;
-}
-#page-progress.active {
-  opacity: 1;
-}
-#page-progress > span {
-  display: block;
-  height: 100%;
-  width: 38%;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: page-progress-sweep 1.05s ease-in-out infinite;
-}
-@keyframes page-progress-sweep {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(310%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #page-progress > span {
-    animation: none;
-    width: 100%;
-    opacity: 0.55;
-    background: var(--accent);
   }
 }
 .branch-tag {
