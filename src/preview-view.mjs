@@ -70,6 +70,8 @@ export function changedFilesNavigation(context, params, selected, { link }) {
   // While a request is in flight the list matches the generation state, not the previous preview.
   const result = pending ? null : context.result;
   const build = params.view === 'studio';
+  // The sidebar lists files only once a diff exists; the empty case is the pane's job.
+  if (!build && !result?.changes.length) return '';
   const destination = build ? { view: 'studio', stage: 'implement', pane: 'document', q: params.q } : { view: 'preview' };
   const label = (change) => {
     if (!build) return e(change.file);

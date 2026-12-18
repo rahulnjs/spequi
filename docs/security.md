@@ -7,7 +7,7 @@
 - Browsing and offline analysis do not upload project source.
 - Explicit model generation sends the planning documents and selected source to the configured endpoint.
 - Your attached agent keeps its own provider and permission settings.
-- All styles, scripts (including HTMX) and fonts are served locally. DM Sans and IBM Plex Mono are bundled with their licenses, so the UI needs no CDN or internet. Installing and recovering packages through npm still needs registry access unless packages are already available locally.
+- All styles, scripts (including HTMX) and fonts are served locally. DM Sans, IBM Plex Mono and Fira Code are bundled with their licenses, so the UI needs no CDN or internet. Installing and recovering packages through npm still needs registry access unless packages are already available locally.
 
 ## Permission prompts
 

@@ -96,7 +96,8 @@
 }
 .workflow-command-label {
   font:
-    10px/1.6 'IBM Plex Mono',
+    10px/1.6 'Fira Code',
+    'IBM Plex Mono',
     monospace;
   padding: 2px 6px;
   border: 1px solid var(--line);

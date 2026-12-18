@@ -452,7 +452,7 @@
   background: var(--accent);
 }
 .creation-step-state {
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: 'Fira Code', 'IBM Plex Mono', monospace;
   font-size: 9.5px;
   color: #98a3b2;
   letter-spacing: 0;

@@ -267,7 +267,8 @@
   margin: 7px 0 0;
   color: var(--muted);
   font:
-    10px/1.6 'IBM Plex Mono',
+    10px/1.6 'Fira Code',
+    'IBM Plex Mono',
     monospace;
   overflow-wrap: anywhere;
 }
@@ -460,7 +461,7 @@
   min-width: 640px;
   table-layout: fixed;
   border-collapse: collapse;
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: 'Fira Code', 'IBM Plex Mono', monospace;
   font-size: var(--diff-code-size);
   line-height: 22px;
   color: var(--diff-code);
@@ -1016,7 +1017,7 @@
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: 'Fira Code', 'IBM Plex Mono', monospace;
   font-size: 12px;
   line-height: 1.7;
   resize: vertical;

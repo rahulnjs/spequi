@@ -310,7 +310,8 @@ test('switching changes opens Proposal and completed changes offer review withou
   assert.match(files.querySelector('.completed-change-actions a:last-child').getAttribute('href'), /tasks.md/);
   assert.ok(files.querySelector('#completed-diff-option #generate-file-diff'));
   assert.equal(files.querySelector('#completed-diff-option').hasAttribute('open'), false);
-  assert.doesNotMatch(files.querySelector('.changed-files-nav').textContent, /Generate a file diff/);
+  // Without a diff the sidebar shows no file list at all.
+  assert.equal(Boolean(files.querySelector('.changed-files-nav')), false);
   const planning = await get('/?change=planning&view=preview');
   assert.equal(planning.querySelector('.completed-change-state'), null);
   assert.match(planning.querySelector('#review-details').textContent, /Planning/);

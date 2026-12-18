@@ -2,9 +2,18 @@
 
 DM Sans (variable weights 400–700) and IBM Plex Mono (weights 400 and 500), normal style, are distributed under the SIL Open Font License 1.1. See `dm-sans-OFL.txt` and `ibm-plex-mono-OFL.txt`.
 
-Downloaded from the official Google Fonts CSS API on 2026-11-10. The stylesheet retains the supplied Unicode subsets and uses only local URLs. No download or font build step is needed at installation or runtime.
+Fira Code (weights 400 and 500) is used for code and diffs ahead of IBM Plex Mono.
+
+DM Sans and IBM Plex Mono were downloaded from the official Google Fonts CSS API on 2026-11-10. The stylesheet retains the supplied Unicode subsets and uses only local URLs. No download or font build step is needed at installation or runtime.
 
 Source stylesheet: https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap
+
+## Fira Code
+
+Weights 400 and 500, normal style, SIL Open Font License 1.1 — see `fira-code-OFL.txt`. The subsets come from the Fontsource package `@fontsource/fira-code` 5.3.0, which repackages the upstream Fira Code project, so they are bundled rather than built here:
+
+- `fira-code-400-cyrillic-ext.woff2`, `fira-code-400-cyrillic.woff2`, `fira-code-400-symbols2.woff2`, `fira-code-400-latin-ext.woff2`, `fira-code-400-latin.woff2`
+- `fira-code-500-cyrillic-ext.woff2`, `fira-code-500-cyrillic.woff2`, `fira-code-500-symbols2.woff2`, `fira-code-500-latin-ext.woff2`, `fira-code-500-latin.woff2`
 
 ## Original files
 
