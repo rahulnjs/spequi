@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 2.1.3 — 2026-12-20
+
+### Improved
+
+- A change's history lists each question your agent asked, with your answer, or notes that it was skipped and the agent recorded its assumption.
+- The change name is no longer filled in from the idea; you name each change yourself.
+
 ## 2.1.2 — 2026-12-18
 
 Smoother review flow, safer prompts and a quieter sidebar.
