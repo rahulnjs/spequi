@@ -1,11 +1,15 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createTwoFilesPatch } from 'diff';
 import { compareLines, lineEndingStyle } from './diffs.mjs';
 import { captureSpecLinks } from './spec-context.mjs';
 import { walk, within, runtime, safeID, exists, writeJSON, readJSON, withLock } from './files.mjs';
 import { trackDiffFailure } from './analytics.mjs';
+
+const exec = promisify(execFile);
 
 const ignoredDirs = new Set([
   '.git',
@@ -49,31 +53,70 @@ function taskUpdate(file, before, after, change) {
 }
 const hash = (buffer) => createHash('sha256').update(buffer).digest('hex');
 const basePath = (root, id) => runtime(root, 'previews', safeID(id));
+// In Git, snapshot tracked and new unignored files only: ignored output and local files never reach the agent.
+async function snapshotFiles(root) {
+  try {
+    const { stdout } = await exec('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      cwd: root,
+      timeout: 15000,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+    return [...new Set(stdout.split('\0').filter(Boolean))].filter(eligible).sort();
+  } catch {
+    return walk(root, { filter: eligible });
+  }
+}
 export async function createPreview(root, id) {
   const dir = basePath(root, id),
     baseline = path.join(dir, 'baseline'),
     work = path.join(dir, 'work');
   await fs.mkdir(baseline, { recursive: true });
   await fs.mkdir(work, { recursive: true });
-  const files = await walk(root, { filter: eligible });
-  let total = 0;
+  const files = await snapshotFiles(root);
+  let total = 0,
+    count = 0;
   const manifest = {};
   for (const relative of files) {
-    const source = await within(root, relative);
-    const stat = await fs.stat(source);
+    let source, stat;
+    try {
+      source = await within(root, relative);
+      stat = await fs.lstat(source);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+    if (++count > 15000) throw new Error('Project exceeds 15000 files; narrow the project root');
     total += stat.size;
     if (stat.size > 10 * 1024 * 1024 || total > 150 * 1024 * 1024)
       throw new Error('Snapshot exceeds 10 MB per file or 150 MB total; use a smaller project');
     const content = await fs.readFile(source);
     manifest[relative] = { hash: hash(content), mode: stat.mode & 0o777 };
-    for (const dest of [baseline, work]) {
-      const file = await within(dest, relative);
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, content, { mode: stat.mode & 0o777 });
-    }
+    const baselineFile = await within(baseline, relative);
+    await fs.mkdir(path.dirname(baselineFile), { recursive: true });
+    await fs.writeFile(baselineFile, content, { mode: stat.mode & 0o777 });
+    // Copy-on-write where the filesystem supports it; Node falls back to a plain copy.
+    const workFile = await within(work, relative);
+    await fs.mkdir(path.dirname(workFile), { recursive: true });
+    await fs.copyFile(baselineFile, workFile, fs.constants.COPYFILE_FICLONE);
+    await fs.chmod(workFile, stat.mode & 0o777);
   }
   await writeJSON(path.join(dir, 'manifest.json'), manifest);
   return work;
+}
+// Settled previews no longer need the agent's copy; diffs, apply and impact read baseline/ and proposed/.
+export async function cleanupPreviewWork(root, jobs) {
+  let removed = 0;
+  for (const job of jobs) {
+    if (job.action !== 'preview' || !['completed', 'failed', 'cancelled'].includes(job.status)) continue;
+    try {
+      const work = path.join(basePath(root, job.id), 'work');
+      if (!(await exists(work))) continue;
+      await fs.rm(work, { recursive: true, force: true });
+      removed++;
+    } catch {}
+  }
+  return removed;
 }
 async function getBuffer(root, file) {
   const absolute = await within(root, file);
@@ -130,6 +173,8 @@ export async function freezePreview(root, id, { change } = {}) {
   const result = { changes, taskUpdates, unsupported, completedAt: new Date().toISOString(), applied: false };
   result.specContext = await captureSpecLinks(root, id, changes);
   await writeJSON(path.join(dir, 'result.json'), result);
+  // Only after a successful freeze: a rejected finish keeps work/ so the agent can retry.
+  await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   return result;
 }
 export async function previewResult(root, id) {

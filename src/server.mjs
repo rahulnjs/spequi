@@ -23,7 +23,7 @@ import {
   stopPolling,
   queueStatus,
 } from './jobs.mjs';
-import { applyPreview, previewResult, recordPreviewActivity } from './previews.mjs';
+import { applyPreview, previewResult, recordPreviewActivity, cleanupPreviewWork } from './previews.mjs';
 import { workspace, shell, icon } from './views.mjs';
 import { addComment, deleteComment, exportFeedback, listComments, reviewScope } from './review-store.mjs';
 import { analyzeChange } from './spec-impact.mjs';
@@ -50,6 +50,32 @@ const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 function tokenMatches(actual, expected) {
   return typeof actual === 'string' && actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
 }
+// A busy default or configured port moves to the next free one; an explicit --port does not.
+async function listenOnAvailablePort(server, startPort, strict) {
+  for (let candidate = startPort; candidate <= 65535; candidate++) {
+    try {
+      await new Promise((resolve, reject) => {
+        const onError = (error) => {
+          server.off('listening', onListening);
+          reject(error);
+        };
+        const onListening = () => {
+          server.off('error', onError);
+          resolve();
+        };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(candidate, '127.0.0.1');
+      });
+      return candidate;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      if (strict) throw new Error(`Port ${startPort} is already in use. Choose another port or omit --port.`);
+      if (candidate === 65535) break;
+    }
+  }
+  throw new Error(`No free port is available from ${startPort} to 65535.`);
+}
 async function body(request, limit = 100000) {
   const chunks = [];
   let size = 0;
@@ -68,6 +94,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   await initializeAnalytics(root);
   const bootedAt = Date.now();
   const selectedPort = port ?? config.port ?? 4310;
+  const strictPort = port !== undefined && port !== null;
   if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535)
     throw new Error('Port must be an integer from 0 to 65535');
   const releaseServer = await acquireLock(runtime(root, 'server.lock'), { waitMs: 0 });
@@ -695,10 +722,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   });
   server.requestTimeout = 15000;
   try {
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(selectedPort, '127.0.0.1', resolve);
-    });
+    await listenOnAvailablePort(server, selectedPort, strictPort);
   } catch (error) {
     state.close();
     jobReader.close();
@@ -723,6 +747,9 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
     await releaseServer();
     throw error;
   }
+  void listJobs(root)
+    .then((jobs) => cleanupPreviewWork(root, jobs))
+    .catch(() => {});
   wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   server.on('upgrade', (request, socket, head) => {
     const allowedOrigins = [origin, `http://localhost:${server.address().port}`];

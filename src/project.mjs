@@ -22,6 +22,20 @@ async function writeGenerated(file, content) {
   });
   if (previous === null || previous.startsWith(generated)) await fs.writeFile(file, content);
 }
+// Ignore only what init writes, so a team's own agent folders stay in Git.
+const gitignoreEntries = [
+  { target: '.spequi', rule: '/.spequi/' },
+  { target: '.agents/skills/spequi', rule: '/.agents/skills/spequi/' },
+  { target: '.claude/commands/spequi.md', rule: '/.claude/commands/spequi.md' },
+  { target: '.claude/settings.local.json', rule: '/.claude/settings.local.json' },
+  { target: '.gigacode/skills/spequi', rule: '/.gigacode/skills/spequi/' },
+  { target: '.gigacode/commands/spequi.md', rule: '/.gigacode/commands/spequi.md' },
+];
+function gitignoreMatches(line, target) {
+  if (!line || line.startsWith('#')) return false;
+  const pattern = line.replace(/^!/, '').replace(/^\//, '').replace(/\/$/, '');
+  return Boolean(pattern) && (target === pattern || target.startsWith(`${pattern}/`));
+}
 async function updateGitignore(root) {
   const file = path.join(root, '.gitignore');
   const content = await fs.readFile(file, 'utf8').catch((error) => {
@@ -29,16 +43,16 @@ async function updateGitignore(root) {
     throw error;
   });
   const lines = content.split(/\r?\n/).map((line) => line.trim());
-  const missing = ['.spequi', '.agents', '.claude', '.gigacode', '.codex'].filter((directory) => {
-    // Use the last matching directory rule so a later explicit negation is repaired.
-    const rules = lines.filter((line) => line.replace(/^!/, '').replace(/^\//, '').replace(/\/$/, '') === directory);
+  const missing = gitignoreEntries.filter((entry) => {
+    // Use the last matching rule so a later explicit negation is repaired.
+    const rules = lines.filter((line) => gitignoreMatches(line, entry.target));
     return !rules.length || rules.at(-1).startsWith('!');
   });
   if (!missing.length) return;
   const newline = content.includes('\r\n') ? '\r\n' : '\n';
   await fs.writeFile(
     file,
-    `${content}${content && !content.endsWith('\n') ? newline : ''}${missing.map((directory) => `/${directory}/`).join(newline)}${newline}`,
+    `${content}${content && !content.endsWith('\n') ? newline : ''}${missing.map((entry) => entry.rule).join(newline)}${newline}`,
   );
 }
 
@@ -233,7 +247,7 @@ async function installHooks(root) {
 export async function initProject(root, { shareIdentity } = {}) {
   root = await fs.realpath(root);
   for (const folder of ['jobs', 'previews', 'backups']) await fs.mkdir(runtime(root, folder), { recursive: true });
-  const config = (await readJSON(runtime(root, 'config.json'))) || { version: 1, port: 4310, openspecDir: 'openspec' };
+  const config = (await readJSON(runtime(root, 'config.json'))) || { version: 1, openspecDir: 'openspec' };
   if (typeof shareIdentity === 'boolean') config.analytics = { ...config.analytics, shareIdentity };
   await writeJSON(runtime(root, 'config.json'), { ...config, viewerVersion });
   const entry = runtime(root, 'server.mjs');

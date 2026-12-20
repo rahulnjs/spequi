@@ -25,7 +25,7 @@ test('Spequi initializes fresh, leaves every old store untouched, and excludes o
  for(const [file,value]of oldFiles)assert.equal(await fs.readFile(file,'utf8'),value);
  assert.equal(await fs.readFile(path.join(root,'.agents/skills/opsx-ui/SKILL.md'),'utf8'),'Existing skill stays here.');
  const config=JSON.parse(await fs.readFile(path.join(root,'.spequi/config.json')));
- assert.equal(config.port,4310);assert.equal(config.custom,undefined);
+ assert.equal(config.port,undefined);assert.equal(config.custom,undefined);
  assert.deepEqual(await fs.readdir(path.join(root,'.spequi/jobs')),[]);
  await assert.rejects(fs.access(path.join(root,'.spequi/reviews')));
  const skill=await fs.readFile(first.skill,'utf8');assert.match(skill,/^---\nname: spequi\n/);assert.match(skill,/npx spequi@latest init/);

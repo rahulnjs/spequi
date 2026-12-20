@@ -42,7 +42,7 @@ Then invoke the Spequi skill **inside your coding agent**, with the same project
 | Other skill-capable agents | load `.agents/skills/spequi/SKILL.md` |
 | GigaCode CLI | `/skills spequi` or `/spequi` |
 
-The skill starts the local server, opens your browser with a boot checklist, and handles requests from the UI. The workspace appears once your agent is ready, normally at **http://127.0.0.1:4310**. Keep the agent session running while you work. Restart your agent after `init` so it loads the new skill and permission hooks.
+The skill starts the local server, opens your browser with a boot checklist, and handles requests from the UI. The workspace appears once your agent is ready, normally at **http://127.0.0.1:4310**. If 4310 is busy, Spequi uses the next free port. Keep the agent session running while you work. Restart your agent after `init` so it loads the new skill and permission hooks.
 
 > **Requirements:** Node.js 20.19+ and npm. For agent-driven work you also need the OpenSpec CLI and its workflow skills.
 > See [Getting started](docs/getting-started.md).

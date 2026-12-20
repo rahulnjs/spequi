@@ -39,7 +39,7 @@ Open the same project in **your existing coding agent** and invoke the Spequi sk
 
 Reload your agent if newly generated commands or skills do not appear.
 
-The skill starts the local server, which opens your browser as soon as it listens, and consumes queued requests. A boot checklist covers the workspace, specs, MCP connections and agent attachment, then fades into the workspace. If the agent takes a while, choose **Browse without an agent**. The URL is also shared, normally **http://127.0.0.1:4310**. Pass `--no-open` to skip the browser; running `node .spequi/server.mjs` again reopens a server that is already running. Keep the agent session running while using the workspace.
+The skill starts the local server, which opens your browser as soon as it listens, and consumes queued requests. A boot checklist covers the workspace, specs, MCP connections and agent attachment, then fades into the workspace. If the agent takes a while, choose **Browse without an agent**. The URL is also shared, normally **http://127.0.0.1:4310**. If that port is busy, Spequi uses the next free one and records the real URL in `.spequi/server.json`; an explicit `--port` keeps that exact port and fails if it is taken. Pass `--no-open` to skip the browser; running `node .spequi/server.mjs` again reopens a server that is already running. Keep the agent session running while using the workspace.
 
 Without an attached agent, planning and implementation
 requests wait in the queue and everything else keeps working. Closing the agent pauses consumption and leaves requests saved.
@@ -98,7 +98,7 @@ This repository does not ship sample OpenSpec plans. An empty project shows setu
 ```
 your-project/
 ├── .spequi/
-│   ├── config.json       # Port and initialized viewer version
+│   ├── config.json       # Initialized viewer version and optional port
 │   ├── cli.mjs           # Project command launcher
 │   ├── server.mjs        # Server launcher
 │   ├── jobs/             # Queued agent requests
@@ -117,7 +117,7 @@ your-project/
 
 - Hooks are added beside your existing settings; other entries are kept. A settings file that is not valid JSON is left unchanged and reported as skipped. See [Permission prompts](security.md#permission-prompts).
 - Feedback storage is created when needed.
-- `/.spequi/`, `/.agents/`, `/.claude/`, `/.gigacode/` and `/.codex/` are appended to `.gitignore`. Existing rules are preserved; already-tracked files stay tracked.
+- `/.spequi/` and the exact files init generates (`/.agents/skills/spequi/`, `/.claude/commands/spequi.md`, `/.claude/settings.local.json`, `/.gigacode/skills/spequi/`, `/.gigacode/commands/spequi.md`) are appended to `.gitignore`. Your own agent folders stay in Git. Existing rules are preserved, including folder-wide entries from earlier versions; already-tracked files stay tracked.
 - `skill install --global` writes registrations under your home directory instead.
 - Repeat initialization preserves configuration, comments, previews, applied files and custom launchers. Explicit reinitialization refreshes managed launchers and registration.
 - If the cached package disappears, the launcher can retrieve the initialized version through npm (registry access required).

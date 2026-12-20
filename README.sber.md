@@ -35,7 +35,7 @@ npx @sberspace/spequi@latest init   # sets up .spequi/ and registers the GigaCod
 
 Then run `/skills spequi` or `/spequi` **inside GigaCode CLI**, with the same project open.
 
-The skill starts the local server, opens your browser with a boot checklist, and handles requests from the UI. The workspace appears once your agent is ready, normally at **http://127.0.0.1:4310**. Keep the GigaCode session running while you work. Restart GigaCode after `init` so it loads the new skill and permission hooks.
+The skill starts the local server, opens your browser with a boot checklist, and handles requests from the UI. The workspace appears once your agent is ready, normally at **http://127.0.0.1:4310**. If 4310 is busy, Spequi uses the next free port. Keep the GigaCode session running while you work. Restart GigaCode after `init` so it loads the new skill and permission hooks.
 
 > **Requirements:** Node.js 20.19+ and npm. For agent-driven work you also need the OpenSpec CLI and its workflow skills.
 > See [Getting started](docs/getting-started.md).

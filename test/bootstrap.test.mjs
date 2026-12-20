@@ -16,7 +16,7 @@ async function fixture(t) {
   return root;
 }
 
-test('init creates the new workspace and Git ignores every generated integration without duplicate rules', async t => {
+test('init creates the new workspace and Git ignores exactly the files it generates, without duplicate rules', async t => {
   const root = await fixture(t);
   await fs.rmdir(path.join(root, '.spequi'));
   await exec('git', ['init'], { cwd: root });
@@ -26,11 +26,16 @@ test('init creates the new workspace and Git ignores every generated integration
   const initialized = await initProject(root);
   assert.equal(initialized.workspace, path.join(root, '.spequi'));
   await assert.rejects(fs.access(path.join(root, '.change-viewer')), { code: 'ENOENT' });
-  const ignored = ['.spequi/config.json', '.spequi/cli.mjs', '.spequi/server.mjs', '.agents/skills/spequi/SKILL.md', '.claude/commands/spequi.md', '.gigacode/skills/spequi/SKILL.md', '.gigacode/commands/spequi.md'];
+  const ignored = ['.spequi/config.json', '.spequi/cli.mjs', '.spequi/server.mjs', '.agents/skills/spequi/SKILL.md', '.claude/commands/spequi.md', '.claude/settings.local.json', '.gigacode/skills/spequi/SKILL.md', '.gigacode/commands/spequi.md'];
   const result = await exec('git', ['check-ignore', '--no-index', ...ignored], { cwd: root });
   assert.deepEqual(result.stdout.trim().split(/\r?\n/), ignored);
   const untracked = await exec('git', ['ls-files', '--others', '--exclude-standard'], { cwd: root });
-  assert.deepEqual(untracked.stdout.trim().split(/\r?\n/).sort(), ['.gitignore', 'app.mjs']);
+  // Shared agent settings stay visible to Git; only Spequi's own files are ignored.
+  assert.deepEqual(untracked.stdout.trim().split(/\r?\n/).sort(), ['.codex/hooks.json', '.gigacode/settings.json', '.gitignore', 'app.mjs']);
+  await fs.mkdir(path.join(root, '.gigacode/commands'), { recursive: true });
+  await fs.writeFile(path.join(root, '.gigacode/commands/team.md'), 'team command\n');
+  assert.match((await exec('git', ['ls-files', '--others', '--exclude-standard'], { cwd: root })).stdout, /\.gigacode\/commands\/team\.md/);
+  await fs.rm(path.join(root, '.gigacode/commands/team.md'));
   const updated = await fs.readFile(path.join(root, '.gitignore'), 'utf8');
   assert.ok(updated.startsWith(original + '\r\n'));
   assert.doesNotMatch(updated, /(?<!\r)\n/);
@@ -48,7 +53,7 @@ test('new initialization uses its own workspace and leaves the old runtime data 
   await initProject(root);
   assert.equal(await fs.readFile(path.join(legacy, 'config.json'), 'utf8'), config);
   assert.deepEqual(await fs.readdir(legacy), ['config.json']);
-  assert.equal(JSON.parse(await fs.readFile(path.join(root, '.spequi/config.json'))).port, 4310);
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, '.spequi/config.json'))).port, undefined);
 });
 
 test('project launchers retain their version, pass protocol arguments intact and recover through npm when the runtime is missing or mismatched', async t => {

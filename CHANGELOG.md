@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 2.1.4 — 2026-12-20
+
+Safer init ignores, an automatic free port and lighter previews.
+
+### Improved
+
+- Init ignores only the files it generates, so your own agent folders stay in Git. Rules from earlier versions are left as they are.
+- If port 4310 (or the configured port) is busy, Spequi uses the next free port and records the real URL; an explicit `--port` keeps that exact port and fails if it is taken.
+- Previews copy only files Git doesn't ignore, use copy-on-write where the filesystem supports it, and drop the agent's working copy once the diff is ready.
+
 ## 2.1.3 — 2026-12-20
 
 ### Improved

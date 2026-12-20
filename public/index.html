@@ -142,7 +142,7 @@ npx spequi@latest init
 </tr>
 </tbody></table>
 <p>Reload your agent if newly generated commands or skills do not appear.</p>
-<p>The skill starts the local server, which opens your browser as soon as it listens, and consumes queued requests. A boot checklist covers the workspace, specs, MCP connections and agent attachment, then fades into the workspace. If the agent takes a while, choose <strong>Browse without an agent</strong>. The URL is also shared, normally <strong><a href="http://127.0.0.1:4310">http://127.0.0.1:4310</a></strong>. Pass <code>--no-open</code> to skip the browser; running <code>node .spequi/server.mjs</code> again reopens a server that is already running. Keep the agent session running while using the workspace.</p>
+<p>The skill starts the local server, which opens your browser as soon as it listens, and consumes queued requests. A boot checklist covers the workspace, specs, MCP connections and agent attachment, then fades into the workspace. If the agent takes a while, choose <strong>Browse without an agent</strong>. The URL is also shared, normally <strong><a href="http://127.0.0.1:4310">http://127.0.0.1:4310</a></strong>. If that port is busy, Spequi uses the next free one and records the real URL in <code>.spequi/server.json</code>; an explicit <code>--port</code> keeps that exact port and fails if it is taken. Pass <code>--no-open</code> to skip the browser; running <code>node .spequi/server.mjs</code> again reopens a server that is already running. Keep the agent session running while using the workspace.</p>
 <p>Without an attached agent, planning and implementation
 requests wait in the queue and everything else keeps working. Closing the agent pauses consumption and leaves requests saved.</p>
 <p>Each job runs the matching installed OpenSpec workflow in the same agent session:</p>
@@ -198,7 +198,7 @@ This repository does not ship sample OpenSpec plans. An empty project shows setu
 <h2>What initialization creates</h2>
 <pre><code>your-project/
 ├── .spequi/
-│   ├── config.json       # Port and initialized viewer version
+│   ├── config.json       # Initialized viewer version and optional port
 │   ├── cli.mjs           # Project command launcher
 │   ├── server.mjs        # Server launcher
 │   ├── jobs/             # Queued agent requests
@@ -217,7 +217,7 @@ This repository does not ship sample OpenSpec plans. An empty project shows setu
 <ul>
 <li>Hooks are added beside your existing settings; other entries are kept. A settings file that is not valid JSON is left unchanged and reported as skipped. See <a href="#docs/security/permission-prompts">Permission prompts</a>.</li>
 <li>Feedback storage is created when needed.</li>
-<li><code>/.spequi/</code>, <code>/.agents/</code>, <code>/.claude/</code>, <code>/.gigacode/</code> and <code>/.codex/</code> are appended to <code>.gitignore</code>. Existing rules are preserved; already-tracked files stay tracked.</li>
+<li><code>/.spequi/</code> and the exact files init generates (<code>/.agents/skills/spequi/</code>, <code>/.claude/commands/spequi.md</code>, <code>/.claude/settings.local.json</code>, <code>/.gigacode/skills/spequi/</code>, <code>/.gigacode/commands/spequi.md</code>) are appended to <code>.gitignore</code>. Your own agent folders stay in Git. Existing rules are preserved, including folder-wide entries from earlier versions; already-tracked files stay tracked.</li>
 <li><code>skill install --global</code> writes registrations under your home directory instead.</li>
 <li>Repeat initialization preserves configuration, comments, previews, applied files and custom launchers. Explicit reinitialization refreshes managed launchers and registration.</li>
 <li>If the cached package disappears, the launcher can retrieve the initialized version through npm (registry access required).</li>
@@ -475,7 +475,7 @@ Generate a fresh preview when the plan changes.</p>
   previews/
     &lt;job-id&gt;/
       baseline/           Files captured before implementation
-      work/               Isolated project copy assigned to the agent
+      work/               Isolated project copy assigned to the agent (removed after freeze)
       proposed/           Frozen changed files after completion
       manifest.json       Baseline fingerprints
       result.json         Diff metadata and application state

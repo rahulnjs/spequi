@@ -36,7 +36,7 @@ Typical retained state looks like:
   previews/
     <job-id>/
       baseline/           Files captured before implementation
-      work/               Isolated project copy assigned to the agent
+      work/               Isolated project copy assigned to the agent (removed after freeze)
       proposed/           Frozen changed files after completion
       manifest.json       Baseline fingerprints
       result.json         Diff metadata and application state
