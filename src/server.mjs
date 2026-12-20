@@ -157,9 +157,15 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           if (!Number.isFinite(seconds) || seconds < 0 || seconds > 300) throw new Error('Wait must be between 0 and 300 seconds');
           const deadline = Date.now() + seconds * 1000;
           const pollId = randomBytes(16).toString('hex');
+          let announced = false;
           try {
             do {
               await heartbeat(root, name, sessionId, { polling: true, pollId });
+              // The file watcher can miss agent.json being created on a first attach (macOS), so tell pages directly.
+              if (!announced) {
+                announced = true;
+                broadcast('agent');
+              }
               const jobs = await jobReader.read(),
                 queue = await queueStatus(root, jobs);
               if (operation === 'wait' && queue.queued && !queue.active) {
@@ -184,7 +190,10 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           } finally {
             await stopPolling(root, name, sessionId, pollId);
           }
-        } else if (operation === 'report') result = await reportSession(root, { ...payload.report, agent: name });
+        } else if (operation === 'report') {
+          result = await reportSession(root, { ...payload.report, agent: name });
+          broadcast('agent');
+        }
         else if (operation === 'ask') {
           result = await askJob(root, payload.id, payload.token, payload);
           announce(await getJob(root, payload.id));

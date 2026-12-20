@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { npmRegistry } from '../src/edition.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const editions = { open: { name: 'spequi' }, sber: { name: '@sberspace/spequi', readme: 'README.sber.md' } };
@@ -58,7 +59,9 @@ if (name !== 'spequi') {
     if (stat.isDirectory()) return Promise.all((await fs.readdir(file)).map((entry) => rewrite(path.join(file, entry))));
     if (!/\.(md|mjs|html)$/.test(file)) return;
     const text = await fs.readFile(file, 'utf8');
-    const next = text.replace(/(?<![\w@/.-])spequi@/g, `${name}@`).replace(/(npx (?:--yes )?)spequi(?=\s)/g, `$1${name}`);
+    let next = text.replace(/(?<![\w@/.-])spequi@/g, `${name}@`).replace(/(npx (?:--yes )?)spequi(?=\s)/g, `$1${name}`);
+    // The sber package lives only on public npm, so its npx commands name that registry.
+    if (edition === 'sber') next = next.replace(/(npx (?:--yes )?)(?=@sberspace\/spequi)/g, `$1--registry=${npmRegistry} `);
     if (next !== text) await fs.writeFile(file, next);
   };
   await Promise.all(texts.map((entry) => rewrite(path.join(stage, entry))));

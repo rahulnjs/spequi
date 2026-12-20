@@ -9,3 +9,6 @@ export const analyticsEndpoint = sber ? 'https://sber.eval.best/spequi/event' : 
 export const feedbackEndpoint = sber ? 'https://sber.eval.best/spequi/feedback' : null;
 export const issuesURL = 'https://github.com/rahulnjs/spequi/issues/new';
 export const emailDomain = sber ? 'sberbank.ru' : null;
+// @sberspace/spequi exists only on public npm; internal registries (Nexus) don't carry it, so installs and updates name npmjs explicitly.
+export const npmRegistry = 'https://registry.npmjs.org/';
+export const registryArgs = sber ? [`--registry=${npmRegistry}`] : [];

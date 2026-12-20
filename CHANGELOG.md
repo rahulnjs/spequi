@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 2.1.5 — 2026-12-20
+
+### Fixed
+
+- The boot screen no longer stalls on "Checking MCP connections…" when an agent attaches to a fresh project for the first time.
+- @sberspace/spequi installs and updates always use the public npm registry, even where npm defaults to an internal registry.
+
 ## 2.1.4 — 2026-12-20
 
 Safer init ignores, an automatic free port and lighter previews.

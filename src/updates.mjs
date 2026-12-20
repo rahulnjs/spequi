@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { registryArgs } from './edition.mjs';
 import { promisify } from 'node:util';
 import { readJSON, writeJSON, runtime, exists, withLock } from './files.mjs';
 
@@ -56,7 +57,7 @@ export async function checkForUpdate(root) {
     try {
       const { stdout } = await exec(
         process.execPath,
-        [npm, 'view', `${metadata.name}@latest`, 'version', '--json', '--fetch-retries=0', '--fetch-timeout=8000'],
+        [npm, 'view', ...registryArgs, `${metadata.name}@latest`, 'version', '--json', '--fetch-retries=0', '--fetch-timeout=8000'],
         { cwd: root, timeout: 12000, maxBuffer: 4096, windowsHide: true },
       );
       const latest = JSON.parse(stdout);
@@ -123,7 +124,7 @@ export async function stageUpdate(root, known) {
           return { staged: true, version: latest, from: previous.from, reused: true };
         const { stdout } = await exec(
           process.execPath,
-          [await npmEntry(), 'exec', '--yes', `--package=${metadata.name}@${latest}`, '--', command, 'runtime', 'path'],
+          [await npmEntry(), 'exec', '--yes', ...registryArgs, `--package=${metadata.name}@${latest}`, '--', command, 'runtime', 'path'],
           { cwd: root, timeout: 300000, maxBuffer: 262144, windowsHide: true },
         );
         const located = lastJSON(stdout);

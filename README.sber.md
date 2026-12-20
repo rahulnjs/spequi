@@ -30,7 +30,7 @@ Read the plan, give precise feedback, and review the implementation against requ
 
 ```bash
 cd /path/to/your-project      # a project that contains OpenSpec files
-npx @sberspace/spequi@latest init   # sets up .spequi/ and registers the GigaCode skill
+npx --registry=https://registry.npmjs.org/ @sberspace/spequi@latest init   # sets up .spequi/ and registers the GigaCode skill
 ```
 
 Then run `/skills spequi` or `/spequi` **inside GigaCode CLI**, with the same project open.
