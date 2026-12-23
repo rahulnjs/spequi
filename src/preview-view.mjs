@@ -3,6 +3,7 @@ import path from 'node:path';
 import { previewResult, livePreviewFile, readPreviewActivity } from './previews.mjs';
 import { renderFileDiff } from './diff-view.mjs';
 import { buildDiffRows } from './diffs.mjs';
+import { highlightSource, renderTokens } from './highlighting.mjs';
 import { listComments } from './review-store.mjs';
 import { previewPlanChanged } from './lifecycle.mjs';
 import { jobQuestions } from './conversation-view.mjs';
@@ -86,19 +87,19 @@ export function changedFilesNavigation(context, params, selected, { link, icon }
   return `<div class="nav-heading separated"><span>Files changed</span><span>${result?.changes.length || 0}</span></div>${build ? '' : `<div class="file-filter">${icon('search')}<input id="file-filter" type="search" aria-label="Filter changed files" placeholder="Filter files…"></div>`}<nav class="changed-files-nav ${build ? 'studio-changed-files' : ''}" aria-label="Changed files" ${build ? 'tabindex="-1"' : ''} data-preview-job="${e(job?.id || '')}">${result?.changes.length ? result.changes.map((change) => link(`<span class="file-state ${change.type}">${change.type[0].toUpperCase()}</span><span class="changed-file-name">${label(change)}</span><span class="file-line-count"><span class="diff-add">+${change.additions}</span><span class="diff-remove">−${change.deletions}</span></span>`, { change: selected?.id, ...destination, job: job.id, file: change.file, mode: params.mode, wrap: params.wrap }, `changed-file-link ${change.file === file?.file ? 'selected' : ''}`, `data-file-path="${e(change.file)}" title="${e(change.file)}" hx-sync="#workspace:replace"${change.file === file?.file ? ' aria-current="page"' : ''}`)).join('') : `<p class="nav-empty">${noFiles}</p>`}</nav>${build ? '' : '<p class="nav-empty" id="file-filter-empty" hidden>No files match this filter.</p>'}`;
 }
 
-function liveRows(before, after) {
+async function liveRows(before, after, file) {
   const { unified } = buildDiffRows(before, after);
   const first = unified.findIndex((row) => row.type !== 'context');
   if (first < 0) return { rows: '', from: 1, to: 1 };
   let last = unified.length - 1;
   while (last > first && unified[last].type === 'context') last--;
   const window = unified.slice(Math.max(0, first - 1), last + 2);
-  const rows = window
-    .slice(0, 22)
-    .map(
-      (row) =>
-        `<div class="diff-row ${row.type}"><span class="line-number">${row.type === 'deletion' ? row.oldNumber : row.newNumber}</span><code>${e(row.line)}</code></div>`,
-    );
+  const [oldCode, newCode] = await Promise.all([highlightSource(before, file), highlightSource(after, file)]);
+  const rows = window.slice(0, 22).map((row) => {
+    const number = row.type === 'deletion' ? row.oldNumber : row.newNumber;
+    const highlighted = row.type === 'deletion' ? oldCode : newCode;
+    return `<div class="diff-row ${row.type}"><span class="line-number">${number}</span><code>${renderTokens(highlighted.lines[number - 1] || [{ content: row.line }], [], row.type)}</code></div>`;
+  });
   if (window.length > rows.length) rows.push('<div class="diff-row context"><span class="line-number"></span><code>…</code></div>');
   return {
     rows: rows.join(''),
@@ -128,8 +129,8 @@ const generationRail = (icon, phase, ageLabel) => {
   return `<div class="steps">${items.map((item, index) => `${index ? '<span class="step-arrow" aria-hidden="true">›</span>' : ''}${index === order ? `<span class="step now">${item[1]}</span>` : index < order ? `<span class="step done">${icon('check')}${item[2]}</span>` : `<span class="step">${item[2]}</span>`}`).join('')}${ageLabel ? `<span class="step-age">${e(ageLabel)}</span>` : ''}</div>`;
 };
 
-function liveGeneration({ title, description, elapsed, live, activity = [], pending, icon }) {
-  const window = live ? liveRows(live.before, live.after) : null;
+async function liveGeneration({ title, description, elapsed, live, activity = [], pending, icon }) {
+  const window = live ? await liveRows(live.before, live.after, live.file) : null;
   const started = Date.parse(pending.createdAt) || Date.now();
   const running = pending.status === 'running';
   const steps = activity.filter((step) => step && typeof step.verb === 'string' && Number.isFinite(step.at));
@@ -302,7 +303,7 @@ export async function renderPreview({ root, params, selected, agent, context, co
         pending.status === 'running'
           ? await Promise.all([livePreviewFile(root, pending.id), readPreviewActivity(root, pending.id)])
           : [null, []];
-      return liveGeneration({ title, description, elapsed, live, activity, pending, icon }) + pendingQuestion;
+      return (await liveGeneration({ title, description, elapsed, live, activity, pending, icon })) + pendingQuestion;
     }
     const attach =
       !agent.connected && selected && !selected.archived

@@ -151,7 +151,13 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         if (typeof name !== 'string' || !name.trim() || name.length > 100) throw new Error('Invalid agent display name');
         let result;
         if (['report', 'next', 'wait'].includes(operation) && payload.hostSessions?.length) permissions.attach(payload.hostSessions);
-        if (operation === 'permission') result = await permissions.request(payload, response);
+        // While the attached agent builds a file diff it edits a throwaway copy, so its requests pass without a prompt.
+        if (operation === 'permission')
+          result =
+            permissions.owns(payload.session) &&
+            (await jobReader.read()).some((job) => job.action === 'preview' && job.status === 'running' && !job.preparing && !job.origin)
+              ? { behavior: 'allow' }
+              : await permissions.request(payload, response);
         else if (['next', 'wait'].includes(operation)) {
           const seconds = Number(payload.wait ?? (operation === 'wait' ? 300 : 0));
           if (!Number.isFinite(seconds) || seconds < 0 || seconds > 300) throw new Error('Wait must be between 0 and 300 seconds');
@@ -193,8 +199,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         } else if (operation === 'report') {
           result = await reportSession(root, { ...payload.report, agent: name });
           broadcast('agent');
-        }
-        else if (operation === 'ask') {
+        } else if (operation === 'ask') {
           result = await askJob(root, payload.id, payload.token, payload);
           announce(await getJob(root, payload.id));
         } else if (operation === 'input') {

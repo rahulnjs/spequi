@@ -2152,6 +2152,12 @@ form.htmx-request button[type='submit'] {
   width: 44px;
   padding-right: 12px;
 }
+.filecard-diff .syntax-token {
+  color: var(--syntax-light, inherit);
+}
+[data-theme='dark'] .filecard-diff .syntax-token {
+  color: var(--syntax-dark, inherit);
+}
 .filecard-diff .diff-row.ghost {
   align-items: center;
   height: 18px;

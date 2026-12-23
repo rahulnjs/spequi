@@ -171,6 +171,9 @@ function parseSettings(content) {
 const gigacodeAllow = [
   'Skill(spequi)',
   'Bash(gigacode *)',
+  'Bash(node *)',
+  'Bash(npx *)',
+  'Bash(openspec *)',
   'Bash(node .spequi/cli.mjs)',
   'Bash(node .spequi/cli.mjs *)',
   'Bash(node .spequi/server.mjs)',

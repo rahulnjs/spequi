@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 2.1.6 — 2026-12-23
+
+### Added
+
+- The live file diff card highlights syntax as the agent writes.
+- Init pre-approves `node`, `npx` and `openspec` commands for GigaCode in the project.
+
+### Changed
+
+- While the attached agent builds a file diff, its permission requests are approved automatically, so a closed Spequi tab no longer stalls the diff. Other requests keep the normal approval flow.
+
 ## 2.1.5 — 2026-12-20
 
 ### Fixed
