@@ -246,8 +246,26 @@
     if (
       ['queued', 'awaiting-input'].includes(job.status) ||
       (job.status === 'running' && agent.queue?.active?.id === job.id && !agent.queue.active.ownerConnected)
-    )
-      controls.append(button(job.status === 'running' ? 'End request' : 'Cancel request', 'cancel', job.id));
+    ) {
+      const cancel = button(job.status === 'running' ? 'End request' : 'Cancel request', 'cancel', job.id);
+      if (job.status === 'queued') cancel.dataset.queuedCancel = job.id;
+      controls.append(cancel);
+    }
+    // Still queued after 2 minutes with an agent attached: say how to get it picked up.
+    if (job.status === 'queued' && job.createdAt) {
+      const warning = node('div', undefined, 'request-queued-warning');
+      warning.hidden = true;
+      warning.dataset.queuedSince = job.createdAt;
+      warning.dataset.queuedId = job.id;
+      const guidance = document.querySelector('#no-agent-dialog [data-no-agent-warning] p')?.textContent || '';
+      const choices = node('div', undefined, 'request-queued-actions');
+      const copy = node('button', 'Copy /spequi', 'button');
+      copy.type = 'button';
+      copy.dataset.copySpequi = '';
+      choices.append(copy, button('Cancel request', 'cancel', job.id));
+      warning.append(node('strong', "The agent hasn't picked this up yet."), node('p', guidance), choices);
+      row.append(warning);
+    }
     if (['failed', 'cancelled'].includes(job.status) && ['explore', 'preview', 'verify', 'impact'].includes(job.action))
       controls.append(button('Retry', 'retry', job.id));
     if (!['queued', 'running', 'awaiting-input'].includes(job.status)) {
@@ -258,6 +276,13 @@
     footer.append(meta, controls);
     row.append(footer);
     return row;
+  }
+  function updateQueuedWarnings() {
+    for (const warning of document.querySelectorAll('[data-queued-since]')) {
+      warning.hidden = !(agent.connected && Date.now() - Date.parse(warning.dataset.queuedSince) >= 120000);
+      for (const cancel of document.querySelectorAll(`[data-queued-cancel="${CSS.escape(warning.dataset.queuedId)}"]`))
+        cancel.hidden = !warning.hidden;
+    }
   }
   async function loadRequests() {
     if (!panel() || panel().hidden) return;
@@ -488,6 +513,7 @@
     return `${m >= 60 ? `${Math.floor(m / 60)}:${pad(m % 60)}` : m}:${pad(s % 60)}`;
   }
   function tick() {
+    updateQueuedWarnings();
     for (const node of document.querySelectorAll('[data-elapsed]'))
       node.textContent = duration(Date.now() - Date.parse(node.getAttribute('data-elapsed')));
     for (const node of document.querySelectorAll('[data-since]')) {
@@ -599,8 +625,11 @@
   async function perform(control, action, id, payload = {}) {
     control.disabled = true;
     try {
-      await api(`/api/jobs/${encodeURIComponent(id)}/${action}`, payload);
-      if (action === 'retry' || action === 'dismiss') {
+      const result = await api(`/api/jobs/${encodeURIComponent(id)}/${action}`, payload);
+      if (action === 'retry' && result?.attached === false) {
+        feedback('');
+        window.spequiNoAgentNotice?.({ start: result.job?.createdAt });
+      } else if (action === 'retry' || action === 'dismiss') {
         feedback('');
         document.dispatchEvent(
           new window.CustomEvent('spequi-toast', {

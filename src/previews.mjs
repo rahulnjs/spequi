@@ -53,6 +53,45 @@ function taskUpdate(file, before, after, change) {
 }
 const hash = (buffer) => createHash('sha256').update(buffer).digest('hex');
 const basePath = (root, id) => runtime(root, 'previews', safeID(id));
+// During a running preview only file tools whose every path stays inside its work copy pass without a prompt.
+const previewFileTools = new Set([
+  'read_file',
+  'grep_search',
+  'glob',
+  'list_directory',
+  'edit',
+  'write_file',
+  'notebook_edit',
+  'read',
+  'write',
+  'multiedit',
+  'notebookedit',
+  'grep',
+  'ls',
+]);
+export function previewAutoApprove(root, id, tool, input) {
+  try {
+    const name = typeof tool === 'string' ? tool.trim().toLowerCase() : '';
+    if (!name || name.includes('__') || !previewFileTools.has(name)) return false;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+    const listed = [];
+    for (const key of ['file_path', 'absolute_path', 'path', 'filePath', 'target_file', 'paths']) {
+      const value = input[key];
+      if (value === undefined || value === null) continue;
+      if (Array.isArray(value)) listed.push(...value);
+      else listed.push(value);
+    }
+    if (!listed.length) return false;
+    const work = path.resolve(basePath(root, id), 'work');
+    return listed.every((value) => {
+      if (typeof value !== 'string' || !value.trim() || value.includes('\0') || value.length > 1000) return false;
+      const relative = path.relative(work, path.isAbsolute(value) ? path.resolve(value) : path.resolve(work, value));
+      return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+    });
+  } catch {
+    return false;
+  }
+}
 // In Git, snapshot tracked and new unignored files only: ignored output and local files never reach the agent.
 async function snapshotFiles(root) {
   try {

@@ -363,8 +363,9 @@ test('running progress stays visible and only an expired owner can release a sta
   const root = await fixture(t);
   await planningFixture(root, 'flow');
   const queued = await enqueue(root, { action: 'explore', change: 'flow', message: 'Clarify the scope' });
-  const owned = await claimNext(root, 'Current session', 'owner');
+  // Claimed after boot: the server fails requests that were already running when it started.
   const viewer = await startServer({ root, port: 0, quiet: true });t.after(() => viewer.close());
+  const owned = await claimNext(root, 'Current session', 'owner');
   const get = async () => parseHTML(await (await fetch(viewer.origin + '/?change=flow&view=studio')).text()).document;
   let document = await get();
   assert.match(document.querySelector('.studio-progress').textContent, /Working on your request/);

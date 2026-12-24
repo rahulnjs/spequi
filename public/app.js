@@ -279,6 +279,143 @@
     sessionStorage.removeItem('spequi-toast');
     if (saved && typeof saved.message === 'string' && Date.now() - saved.at < 10000) toast(saved.message);
   } catch {}
+  // Queued with no agent attached: the dialog counts up and, after 2 minutes, says how to recover.
+  const noAgentKey = 'spequi-no-agent-notice';
+  let noAgentStarted = 0,
+    noAgentTicker = 0;
+  function paintNoAgent() {
+    const dialog = document.getElementById('no-agent-dialog');
+    if (!dialog) return;
+    const seconds = Math.max(0, Math.floor((Date.now() - noAgentStarted) / 1000));
+    const timer = dialog.querySelector('[data-no-agent-timer]');
+    if (timer) timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const body = dialog.querySelector('[data-no-agent-body]'),
+      warning = dialog.querySelector('[data-no-agent-warning]');
+    if (body) body.hidden = seconds >= 120;
+    if (warning) warning.hidden = seconds < 120;
+  }
+  window.spequiNoAgentNotice = ({ start, remember = true } = {}) => {
+    const dialog = document.getElementById('no-agent-dialog');
+    if (!dialog) return;
+    noAgentStarted = Date.parse(start) || Number(start) || Date.now();
+    // A page that navigates right after queueing reopens the dialog from here.
+    if (remember)
+      try {
+        sessionStorage.setItem(noAgentKey, JSON.stringify({ started: noAgentStarted, at: Date.now() }));
+      } catch {}
+    paintNoAgent();
+    clearInterval(noAgentTicker);
+    noAgentTicker = setInterval(paintNoAgent, 500);
+    if (!dialog.dataset.bound) {
+      dialog.dataset.bound = 'true';
+      dialog.addEventListener('close', () => {
+        clearInterval(noAgentTicker);
+        noAgentTicker = 0;
+        try {
+          sessionStorage.removeItem(noAgentKey);
+        } catch {}
+      });
+    }
+    if (!dialog.open) dialog.showModal();
+  };
+  document.addEventListener('spequi-no-agent', (event) => window.spequiNoAgentNotice({ start: event.detail?.createdAt }));
+  document.addEventListener('agent-status', (event) => {
+    const dialog = document.getElementById('no-agent-dialog');
+    if (event.detail?.connected && dialog?.open) dialog.close();
+  });
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-copy-spequi]');
+    if (!button) return;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText('/spequi');
+      copied = true;
+    } catch {
+      const field = Object.assign(document.createElement('textarea'), { value: '/spequi' });
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.append(field);
+      field.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {}
+      field.remove();
+    }
+    if (!copied) return;
+    const label = button.textContent;
+    button.textContent = 'Copied';
+    setTimeout(() => {
+      if (button.isConnected) button.textContent = label;
+    }, 1500);
+  });
+  // Stop and Restart (hidden in Settings for now): refused while a request is active.
+  document.addEventListener('agent-status', (event) => {
+    const active = Boolean(event.detail?.queue?.active);
+    for (const button of document.querySelectorAll('[data-server-action]')) button.disabled = active;
+    const note = document.querySelector('[data-server-action-note]');
+    if (note) note.hidden = !active || Boolean(document.querySelector('[data-server-actions]')?.hidden);
+  });
+  function serverOverlay(title, note) {
+    const overlay = document.querySelector('[data-server-overlay]');
+    if (!overlay) return;
+    overlay.querySelector('[data-server-overlay-title]').textContent = title;
+    overlay.querySelector('[data-server-overlay-note]').textContent = note;
+    overlay.hidden = false;
+  }
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-server-action]');
+    if (!button) return;
+    const action = button.dataset.serverAction;
+    const dialog = document.getElementById(`server-${action}-dialog`);
+    if (!dialog) return;
+    dialog.returnValue = 'cancel';
+    dialog.showModal();
+    dialog.addEventListener(
+      'close',
+      async () => {
+        if (dialog.returnValue !== 'confirm') return;
+        try {
+          const response = await fetch(`/api/server/${action}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '',
+            },
+            body: '{}',
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || 'Spequi could not do that. Retry in a moment.');
+        } catch (error) {
+          document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: error.message } }));
+          return;
+        }
+        if (action === 'stop') {
+          serverOverlay(
+            'Spequi stopped',
+            'Your specs, requests and previews are saved. To start again, run /spequi in your agent. You can close this tab.',
+          );
+          return;
+        }
+        serverOverlay('Restarting Spequi…', 'This tab reconnects by itself.');
+        // The new server takes the same port; reload once it answers.
+        for (let attempt = 0; attempt < 60; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          try {
+            if ((await fetch('/api/agent-status', { cache: 'no-store' })).ok) return window.location.reload();
+          } catch {}
+        }
+        serverOverlay('Spequi did not come back', 'Run /spequi in your agent to start it again.');
+      },
+      { once: true },
+    );
+  });
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(noAgentKey));
+    if (saved && Date.now() - saved.at < 15000) window.spequiNoAgentNotice({ start: saved.started, remember: false });
+    else sessionStorage.removeItem(noAgentKey);
+  } catch {}
   function remember() {
     for (const node of document.querySelectorAll('.spec-context-quote[id]')) specDisclosures.set(node.id, node.open);
     for (const name of ['instructions', 'workflow-action', 'file-filter']) {

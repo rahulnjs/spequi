@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 2.1.7 — 2026-12-24
+
+### Added
+
+- Queueing a request with no agent attached opens a dialog with a live timer, a Copy /spequi button and, after 2 minutes, how to get the request picked up. Requests still queued after 2 minutes with an agent attached show the same advice.
+- When GigaCode asks for permission in its own terminal, Spequi says so. If you had just clicked Allow, it explains that GigaCode didn't accept it. An unanswered request now ends with a card pointing to the terminal.
+- `spequi stop` stops the project's server. Restart and Stop are built into Settings but stay hidden for now.
+
+### Changed
+
+- During a file diff, only file tools working inside the preview copy are approved automatically; shell commands ask as usual.
+- Init no longer pre-approves `Bash(node *)` for GigaCode and removes it from existing projects.
+- Starting Spequi while it is already running reuses the running server, and says so if it has stopped responding.
+- The attached agent reconnects by itself when the server restarts.
+- Requests that were still running when Spequi stopped are marked failed at the next start.
+- In @sberspace/spequi, Settings > Docs opens spequi.netlify.app.
+
 ## 2.1.6 — 2026-12-23
 
 ### Added

@@ -4069,6 +4069,35 @@ button.community-card-link {
 .agent-attention[hidden] {
   display: none;
 }
+.agent-attention[data-kind='timeout'],
+.agent-attention[data-kind='terminal'] {
+  border-color: #e7cf9c;
+  background: #fdf8ec;
+}
+[data-theme='dark'] .agent-attention[data-kind='timeout'],
+[data-theme='dark'] .agent-attention[data-kind='terminal'] {
+  border-color: #6b5426;
+  background: #2b2416;
+}
+.agent-attention[data-kind='timeout'] .agent-attention-icon,
+.agent-attention[data-kind='terminal'] .agent-attention-icon {
+  color: #8a5a00;
+}
+[data-theme='dark'] .agent-attention[data-kind='timeout'] .agent-attention-icon,
+[data-theme='dark'] .agent-attention[data-kind='terminal'] .agent-attention-icon {
+  color: #e2b65c;
+}
+.agent-attention-icon[hidden],
+.agent-attention-note[hidden],
+.agent-attention-foot[hidden],
+.agent-attention-auto[hidden] {
+  display: none;
+}
+.agent-attention-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
 .agent-attention-head {
   display: flex;
   align-items: center;
@@ -5319,4 +5348,80 @@ dialog.payload-dialog .payload-rule p {
 }
 #document:focus-visible {
   outline: none;
+}
+.no-agent-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.no-agent-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.no-agent-timer {
+  font-family: 'Fira Code', 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.no-agent-dialog p[hidden],
+.no-agent-warning[hidden] {
+  display: none;
+}
+.no-agent-warning {
+  padding: 10px 12px;
+  border: 1px solid #e7cf9c;
+  border-radius: 8px;
+  background: #fdf8ec;
+  line-height: 1.5;
+}
+.no-agent-warning p {
+  margin: 4px 0 0;
+}
+[data-theme='dark'] .no-agent-warning {
+  border-color: #6b5426;
+  background: #2b2416;
+}
+.settings-server-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-server-actions {
+  display: flex;
+  gap: 6px;
+}
+.settings-server-actions[hidden],
+.settings-server-note[hidden],
+.server-overlay[hidden] {
+  display: none;
+}
+.settings-stop {
+  color: var(--red);
+}
+.settings-server-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.server-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  text-align: center;
+}
+.server-overlay h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.server-overlay p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
 }

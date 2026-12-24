@@ -461,17 +461,63 @@
     }
     const approval = agent.approval,
       approvalPending = approval?.status === 'pending';
+    // A timeout or terminal notice only points the user to the CLI's own prompt.
+    const notice = approval?.status === 'terminal' && ['timeout', 'terminal'].includes(approval.kind) ? approval : null;
+    const agentLabel = nameLabel || 'Your agent';
+    const noticeTitle = notice
+      ? notice.kind === 'timeout' || notice.rejectedAllow
+        ? `${agentLabel} is waiting for your approval`
+        : `${agentLabel} is asking in your terminal${notice.tool ? `: ${notice.tool}` : ''}`
+      : '';
     const bootApprovalShown = bootApprovalPending();
     const attentionHost = document.getElementById('agent-attention');
     if (attentionHost) {
-      const visible = Boolean(approvalPending) && !bootApprovalShown;
+      const visible = Boolean(approvalPending || notice) && !bootApprovalShown;
       const appearing = visible && attentionHost.hidden;
       attentionHost.hidden = !visible;
       attentionHost.dataset.state = 'approval';
+      attentionHost.dataset.kind = notice ? notice.kind : 'request';
       attentionHost.dataset.approval = approvalPending ? approval.id : '';
+      attentionHost.dataset.notice = notice ? notice.id : '';
       attentionHost.dataset.job = agent.queue?.active?.id || '';
-      if (visible) {
-        text('agent-attention-name', nameLabel || 'Your agent');
+      for (const glyph of attentionHost.querySelectorAll('[data-attention-icon]'))
+        glyph.hidden = glyph.dataset.attentionIcon !== (notice ? 'terminal' : 'agent');
+      const note = document.getElementById('agent-attention-note');
+      if (note) note.hidden = !notice;
+      const foot = document.getElementById('agent-attention-foot');
+      if (foot) foot.hidden = Boolean(notice && notice.kind !== 'timeout');
+      const auto = attentionHost.querySelector('.agent-attention-auto');
+      if (auto) auto.hidden = Boolean(notice);
+      const ok = document.getElementById('agent-attention-ok');
+      if (ok) ok.hidden = notice?.kind !== 'timeout';
+      if (visible && notice) {
+        text('agent-attention-name', agentLabel);
+        text('agent-attention-kind', 'In your terminal');
+        const timer = document.getElementById('agent-attention-timer');
+        if (timer) {
+          timer.hidden = true;
+          delete timer.dataset.expires;
+        }
+        text('agent-attention-title', noticeTitle);
+        text(
+          'agent-attention-detail',
+          notice.rejectedAllow
+            ? "Your Allow wasn't accepted for this command. Confirm in the terminal."
+            : notice.kind === 'timeout'
+              ? `No response in Spequi for ${notice.waitSeconds} seconds, so ${agentLabel} is now asking in your terminal. Confirm the request there to continue.`
+              : 'Confirm the request there to continue.',
+        );
+        const raw = document.getElementById('agent-attention-raw');
+        if (raw) {
+          raw.hidden = true;
+          raw.open = false;
+        }
+        for (const button of attentionHost.querySelectorAll('[data-approval-allow],[data-approval-deny],[data-approval-always]'))
+          button.hidden = true;
+        if (appearing && ok && !ok.hidden && (document.activeElement === document.body || !document.activeElement))
+          ok.focus({ preventScroll: true });
+      } else if (visible) {
+        text('agent-attention-name', agentLabel);
         text('agent-attention-kind', 'Permission request');
         const timer = document.getElementById('agent-attention-timer');
         const expiresAt = Number(approval?.expiresAt);
@@ -521,9 +567,11 @@
           primary.focus({ preventScroll: true });
       }
     }
-    const approvalKey = approval ? `${approval.id}:${approval.status}` : '';
-    if (approvalPending && approvalKey !== lastApprovalKey) {
-      const message = `${nameLabel || 'Your agent'} is waiting for permission${approval.tool ? ` · ${approval.tool}` : ''}.`;
+    const approvalKey = approval ? `${approval.id}:${approval.status}:${approval.kind || ''}:${approval.rejectedAllow ? 1 : 0}` : '';
+    if ((approvalPending || notice) && approvalKey !== lastApprovalKey) {
+      const message = notice
+        ? `${noticeTitle}.`
+        : `${nameLabel || 'Your agent'} is waiting for permission${approval.tool ? ` · ${approval.tool}` : ''}.`;
       document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message } }));
       if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
         try {
@@ -594,6 +642,28 @@
       for (const button of buttons) if (button.isConnected) button.disabled = false;
     }
   }
+  async function dismissNotice() {
+    const id = document.getElementById('agent-attention')?.dataset.notice;
+    if (!id) return;
+    try {
+      await fetch(`/api/permissions/${encodeURIComponent(id)}/dismiss`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '',
+        },
+        body: '{}',
+      });
+    } catch {}
+    await refresh();
+  }
+  // Esc closes a timeout or terminal notice, unless a dialog has focus.
+  document.addEventListener('keydown', (event) => {
+    const host = document.getElementById('agent-attention');
+    if (event.key !== 'Escape' || !host || host.hidden || !host.dataset.notice || document.querySelector('dialog[open]')) return;
+    void dismissNotice();
+  });
   function confirmAutoApprove() {
     const dialog = document.getElementById('auto-approve-dialog');
     const box = document.querySelector('[data-approval-auto]');
@@ -820,6 +890,10 @@
     const check = event.target.closest('[data-session-refresh]');
     if (check) {
       void checkConnection(check);
+      return;
+    }
+    if (event.target.closest('[data-approval-dismiss]')) {
+      void dismissNotice();
       return;
     }
     const approvalChoice = event.target.closest('[data-approval-allow],[data-approval-deny],[data-approval-always]');

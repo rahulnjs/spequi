@@ -171,7 +171,6 @@ function parseSettings(content) {
 const gigacodeAllow = [
   'Skill(spequi)',
   'Bash(gigacode *)',
-  'Bash(node *)',
   'Bash(npx *)',
   'Bash(openspec *)',
   'Bash(node .spequi/cli.mjs)',
@@ -214,6 +213,12 @@ async function installHooks(root) {
           matcher: '*',
           hooks: [{ type: 'command', command: `${command} activity ${phase}`, timeout: activity, async: true }],
         };
+    // GigaCode tells us when it opens its own permission prompt, so the viewer can point to the terminal.
+    if (activity)
+      entries.Notification = {
+        matcher: 'permission_prompt',
+        hooks: [{ type: 'command', command: `${command} notice`, timeout: activity, async: true }],
+      };
     if (
       !settings ||
       typeof settings !== 'object' ||
@@ -234,13 +239,15 @@ async function installHooks(root) {
     }
     const permissions =
       settings.permissions && typeof settings.permissions === 'object' && !Array.isArray(settings.permissions) ? settings.permissions : {};
-    const allow = Array.isArray(permissions.allow) ? permissions.allow : [];
+    // 2.1.6 added Bash(node *); it let any project script run without a prompt.
+    const listed = Array.isArray(permissions.allow) ? permissions.allow : [];
+    const allow = file === '.gigacode/settings.json' ? listed.filter((rule) => rule !== 'Bash(node *)') : listed;
     const extra = approved.filter((rule) => !allow.includes(rule));
     const current = settings.tools && typeof settings.tools === 'object' && !Array.isArray(settings.tools) ? settings.tools : {};
     await writeJSON(target, {
       ...settings,
       hooks,
-      ...(extra.length && { permissions: { ...permissions, allow: [...allow, ...extra] } }),
+      ...((extra.length || allow.length !== listed.length) && { permissions: { ...permissions, allow: [...allow, ...extra] } }),
       ...(tools && { tools: { ...current, ...tools } }),
     });
     results[file] = 'installed';

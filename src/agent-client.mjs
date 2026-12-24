@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { runtime, readJSON } from './files.mjs';
 
-export async function agentRequest(root, operation, payload) {
+export async function agentRequest(root, operation, payload, { timeout = 370000 } = {}) {
   const connection = await readJSON(runtime(root, 'server.json'));
   if (!connection) return { available: false };
   const url = new URL(connection.origin);
@@ -21,13 +21,22 @@ export async function agentRequest(root, operation, payload) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${connection.token}` },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(370000),
+      signal: AbortSignal.timeout(timeout),
     });
   } catch {
-    throw new Error('The project server is unavailable. Restart node .spequi/server.mjs; queued requests are saved.');
+    throw Object.assign(new Error('The project server is unavailable. Restart node .spequi/server.mjs; queued requests are saved.'), {
+      retryable: true,
+    });
   }
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error || 'Agent request failed'), { code: result.code });
+  // A restarting server answers with a new token or not at all for a moment; callers may retry these.
+  const retryable = [401, 403, 502, 503, 504].includes(response.status);
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw Object.assign(new Error('The project server sent an unreadable answer.'), { retryable: true });
+  }
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Agent request failed'), { code: result.code, retryable });
   if (result.protocol !== 1 || result.root !== connection.root)
     throw new Error('Agent response belongs to another project or protocol. Restart this project server.');
   return { available: true, result };

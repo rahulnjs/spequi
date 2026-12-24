@@ -43,7 +43,22 @@ function waitSeconds(fallback = 0) {
   if (!Number.isFinite(value) || value < 0 || value > 300) throw new Error('Wait must be between 0 and 300 seconds');
   return value;
 }
+// Retries for 5 s, or for a poll's whole wait, so a restarting server is reached again; server.json is re-read each try.
 async function agentCall(operation, payload, fallback) {
+  const started = Date.now();
+  const polling = Number.isFinite(payload.wait);
+  const deadline = started + (polling ? Math.max(payload.wait * 1000, 5000) : 5000);
+  for (;;) {
+    try {
+      const wait = polling ? Math.max(0, Math.ceil((started + payload.wait * 1000 - Date.now()) / 1000)) : undefined;
+      return await agentCallOnce(operation, polling ? { ...payload, wait } : payload, fallback);
+    } catch (error) {
+      if (!error.retryable || Date.now() >= deadline) throw error;
+      await delay(500);
+    }
+  }
+}
+async function agentCallOnce(operation, payload, fallback) {
   // The CLI's own session ID lets the server match its permission hooks to this attachment.
   const hostSessions = [
     process.env.CLAUDE_CODE_SESSION_ID,
@@ -56,19 +71,41 @@ async function agentCall(operation, payload, fallback) {
   return fallback();
 }
 // Opens the browser unless --no-open, or just reopens a server that is already running.
+// A live server for this project is reused, never started twice; one that stops answering gets a clear error.
+async function runningServer() {
+  const running = await readJSON(runtime(root, 'server.json'));
+  try {
+    if (!running?.pid || !process.kill(running.pid, 0)) return null;
+  } catch {
+    return null;
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if ((await agentRequest(root, 'list', { name: agentName() }, { timeout: 1000 })).available) return running;
+    } catch {}
+    if (attempt < 2) await delay(1000);
+  }
+  throw new Error(`Spequi is already running at ${running.origin} but is not responding. Stop that process, then start again.`);
+}
 async function start() {
   const open = !argv.includes('--no-open');
+  const live = await runningServer();
+  if (live) {
+    if (open) openBrowser(live.origin);
+    process.stdout.write(`Spequi is already running at ${live.origin}\n`);
+    return;
+  }
   try {
     const viewer = await startServer({ root, port: option('port') === undefined ? undefined : Number(option('port')) });
     if (open) openBrowser(viewer.origin);
   } catch (error) {
-    const running = open && (await readJSON(runtime(root, 'server.json')));
+    const running = await readJSON(runtime(root, 'server.json'));
     let alive = false;
     try {
       alive = Boolean(running?.pid && process.kill(running.pid, 0));
     } catch {}
     if (!alive) throw error;
-    openBrowser(running.origin);
+    if (open) openBrowser(running.origin);
     process.stdout.write(`Spequi is already running at ${running.origin}\n`);
   }
 }
@@ -93,6 +130,14 @@ async function permissionHook() {
           decision: { behavior: result.behavior, ...(result.message ? { message: result.message } : {}) },
         },
       });
+  } catch {}
+}
+// GigaCode Notification hook: its own permission prompt opened in the terminal, so the viewer can say so. Failures stay silent.
+async function noticeHook() {
+  try {
+    const input = await hookInput();
+    if (input.notification_type === 'permission_prompt')
+      await agentRequest(root, 'notice', { session: input.session_id, message: typeof input.message === 'string' ? input.message : '' });
   } catch {}
 }
 // GigaCode PreToolUse/PostToolUse hook: tells the viewer which file a running preview touches. Failures stay silent.
@@ -140,7 +185,11 @@ try {
     print({ version: viewerVersion, dir: fileURLToPath(new URL('../', import.meta.url)), cli: fileURLToPath(import.meta.url) });
   else if (command === 'start' || command === 'serve') await start();
   else if (command === 'skill' && subcommand === 'install') print(await installSkill(root, argv.includes('--global')));
-  else if (command === 'hook') await (subcommand === 'activity' ? activityHook(id) : permissionHook());
+  else if (command === 'stop') {
+    const connection = await agentRequest(root, 'stop', { name: agentName() }).catch(() => ({ available: false }));
+    print(connection.available ? connection.result : { stopped: false, message: 'Spequi is not running in this project.' });
+  } else if (command === 'hook')
+    await (subcommand === 'activity' ? activityHook(id) : subcommand === 'notice' ? noticeHook() : permissionHook());
   else if (command === 'agent') {
     if (subcommand === 'report') {
       const reportFile = option('file');
@@ -199,7 +248,7 @@ try {
   } else if (command === '--version' || command === '-v') process.stdout.write(viewerVersion + '\n');
   else
     process.stdout.write(
-      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Download the next release, or check versions\n  spequi runtime path        Print this copy's version, directory and entry file\n  spequi start [--port <port>] [--no-open]  Serve the workspace and open it in the browser\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
+      `spequi\n\n  spequi init [--start]       Scaffold .spequi and install project skills\n  spequi update [--check]    Download the next release, or check versions\n  spequi runtime path        Print this copy's version, directory and entry file\n  spequi start [--port <port>] [--no-open]  Serve the workspace and open it in the browser\n  spequi stop                Stop this project's server\n  spequi skill install --global  Install the skill for future projects\n  spequi agent wait --wait 300   Wait for work without claiming it\n  spequi agent next              Claim when the current agent is ready\n  spequi agent log|finish|fail <id> --token <token> --message "result"\n  spequi agent ask <id> --token <token> --message "question" [--options '["Yes","No"]']\n  spequi agent input <id> --token <token> --wait 300\n  spequi agent report --file <session.json> [--name "Spequi Agent"]\n  spequi agent list\n\nEvery command accepts --root <project>. No build step or agent API key required.\n`,
     );
 } catch (error) {
   process.stderr.write(`spequi: ${error.message}\n`);

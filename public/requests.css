@@ -339,3 +339,32 @@
     max-width: 78px;
   }
 }
+.request-queued-warning {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e7cf9c;
+  border-radius: 8px;
+  background: #fdf8ec;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.request-queued-warning[hidden] {
+  display: none;
+}
+.request-queued-warning p {
+  margin: 0;
+}
+.request-queued-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+[data-theme='dark'] .request-queued-warning {
+  border-color: #6b5426;
+  background: #2b2416;
+}
+.request-controls [hidden] {
+  display: none;
+}

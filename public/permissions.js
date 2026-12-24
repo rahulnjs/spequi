@@ -8,7 +8,9 @@
   }
   document.addEventListener('agent-status', (event) => {
     const agent = event.detail;
-    waiting = (agent?.approval?.waiting || 0) + (agent?.queue?.active?.status === 'awaiting-input' ? 1 : 0);
+    waiting =
+      (agent?.approval?.waiting || (agent?.approval?.status === 'terminal' ? 1 : 0)) +
+      (agent?.queue?.active?.status === 'awaiting-input' ? 1 : 0);
     badge();
   });
   document.addEventListener('htmx:afterSwap', badge);

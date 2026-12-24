@@ -602,7 +602,8 @@
         updateMessages.delete(change);
         await refreshComments(preview, '', { change, outcome: 'Planning update queued' });
         if (!document.getElementById('review-comments')) document.dispatchEvent(new window.CustomEvent('workspace-updated'));
-        document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Spec update queued for your agent.' } }));
+        if (result.attached === false) window.spequiNoAgentNotice?.({ start: update.createdAt });
+        else document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message: 'Spec update queued for your agent.' } }));
       } catch (error) {
         updateMessages.set(change, {
           message:

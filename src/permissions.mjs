@@ -89,7 +89,10 @@ function headline(tool, value, target) {
 export function createPermissions(root, { changed, watching, waitMs = 290000, autoMs = 300000, graceMs = 5000 }) {
   const pending = new Map();
   let sessions = [],
-    autoUntil = 0;
+    autoUntil = 0,
+    // A card that only tells the user to look at their terminal: after a timeout, or when the CLI prompts there itself.
+    notice = null,
+    lastAllow = null;
   // Kept outside the project so an agent editing project files cannot grant itself access.
   const rulesFile = path.join(
     os.homedir(),
@@ -114,11 +117,42 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
     // The oldest waiting request is the one shown; later ones follow once it is decided.
     current: () => {
       const first = pending.values().next().value;
-      return first ? { ...view(first), status: 'pending', waiting: pending.size } : null;
+      if (first) return { ...view(first), kind: 'request', status: 'pending', waiting: pending.size };
+      return notice ? { ...notice, status: 'terminal' } : null;
+    },
+    // GigaCode's Notification hook: its own permission prompt is now open in the terminal.
+    noteTerminal(session, message) {
+      if (!sessions.includes(session)) return false;
+      const now = Date.now();
+      const tool = clean(/permission to use (.+)$/i.exec(clean(message))?.[1] || '', 80);
+      if (lastAllow?.session === session && now - lastAllow.at < 30000) {
+        notice = { id: randomUUID(), kind: 'terminal', rejectedAllow: true, session, tool: lastAllow.tool || tool, at: now };
+        lastAllow = null;
+      } else if (notice?.kind === 'timeout' && notice.session === session && now - notice.at < 30000) return true;
+      else notice = { id: randomUUID(), kind: 'terminal', rejectedAllow: false, session, tool, at: now };
+      changed();
+      return true;
+    },
+    // A timeout notice clears once the agent moves on; a terminal notice once that tool has run.
+    clearForActivity(session, phase) {
+      if (!notice || notice.session !== session || (notice.kind !== 'timeout' && phase !== 'end')) return false;
+      notice = null;
+      changed();
+      return true;
+    },
+    dismiss(id) {
+      if (notice?.id !== id) throw new Error('This notice is no longer shown.');
+      notice = null;
+      changed();
+      return { dismissed: true };
     },
     // Resolving with {} means "no decision": the CLI shows its normal prompt.
     async request({ session, tool, input }, response) {
       if (!sessions.includes(session) || typeof tool !== 'string' || !tool || interactive.has(tool)) return {};
+      if (notice?.session === session) {
+        notice = null;
+        changed();
+      }
       const target = ruleTarget(input);
       const allowed = await updateRules(async (rules) => {
         const rule = rules.find((item) => item.tool === tool && item.target === target);
@@ -143,18 +177,24 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
           resolve(result);
         };
         const abandon = () => finish({});
-        const timeout = setTimeout(abandon, waitMs);
+        // No answer in time: the CLI prompts in its terminal, and the card says so.
+        const timeout = setTimeout(() => {
+          notice = { id, kind: 'timeout', session, tool, parts, waitSeconds: Math.round(waitMs / 1000), at: Date.now() };
+          abandon();
+        }, waitMs);
         const alive = setInterval(() => {
           if (!watching()) return abandon();
           if (state) heartbeat(root, state.agent, state.sessionId).catch(() => {});
         }, 5000);
         const createdAt = Date.now();
+        const parts = headline(tool, input, target);
         pending.set(id, {
+          session,
           id,
           agent: state?.agent || 'Agent',
           tool,
           input,
-          parts: headline(tool, input, target),
+          parts,
           summary: detail(input),
           raw: raw(input),
           target,
@@ -185,6 +225,7 @@ export function createPermissions(root, { changed, watching, waitMs = 290000, au
           });
           await writeRules(rules);
         });
+      if (decision !== 'deny') lastAllow = { session: item.session, tool: shortName(item.tool), at: Date.now() };
       item.finish(decision === 'deny' ? { behavior: 'deny', message: 'Denied in Spequi.' } : { behavior: 'allow' });
       return { decided: true };
     },

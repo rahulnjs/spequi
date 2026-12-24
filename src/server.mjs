@@ -5,6 +5,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { WebSocketServer, WebSocket } from 'ws';
 import chokidar from 'chokidar';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,8 +23,9 @@ import {
   heartbeat,
   stopPolling,
   queueStatus,
+  reconcileInterruptedJobs,
 } from './jobs.mjs';
-import { applyPreview, previewResult, recordPreviewActivity, cleanupPreviewWork } from './previews.mjs';
+import { applyPreview, previewResult, recordPreviewActivity, cleanupPreviewWork, previewAutoApprove } from './previews.mjs';
 import { workspace, shell, icon } from './views.mjs';
 import { addComment, deleteComment, exportFeedback, listComments, reviewScope } from './review-store.mjs';
 import { analyzeChange } from './spec-impact.mjs';
@@ -100,6 +102,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
   const releaseServer = await acquireLock(runtime(root, 'server.lock'), { waitMs: 0 });
   try {
     await cleanupTemporaryFiles(root);
+    await reconcileInterruptedJobs(root);
   } catch (error) {
     await releaseServer();
     throw error;
@@ -117,9 +120,15 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
     },
     changed: (change) => broadcast('readiness', { change }),
   });
-  let origin, wss;
+  let origin,
+    wss,
+    shuttingDown = false;
   const permissions = createPermissions(root, { changed: () => broadcast('permission'), watching: () => Boolean(wss?.clients.size) });
   // The waiting permission request travels with the agent status, so every page shows the same card.
+  // A request queued while no agent is attached opens the no-agent dialog in the page.
+  const agentAttached = async () => (await agentStatus(root, { jobs: await jobReader.read() })).connected;
+  const noAgentTrigger = async (job) =>
+    job.status === 'queued' && !(await agentAttached()) ? { 'spequi-no-agent': { createdAt: job.createdAt } } : {};
   const statusOf = async (options) => ({ ...(await agentStatus(root, options)), approval: permissions.current() });
   const versionCheck = checkForUpdate(root);
   const send = (response, status, content, type = 'text/html; charset=utf-8', headers = {}) => {
@@ -151,14 +160,22 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         if (typeof name !== 'string' || !name.trim() || name.length > 100) throw new Error('Invalid agent display name');
         let result;
         if (['report', 'next', 'wait'].includes(operation) && payload.hostSessions?.length) permissions.attach(payload.hostSessions);
-        // While the attached agent builds a file diff it edits a throwaway copy, so its requests pass without a prompt.
-        if (operation === 'permission')
-          result =
+        // While the attached agent builds a file diff, its file tools inside the throwaway copy pass without a prompt.
+        if (operation === 'permission') {
+          const preview =
             permissions.owns(payload.session) &&
-            (await jobReader.read()).some((job) => job.action === 'preview' && job.status === 'running' && !job.preparing && !job.origin)
+            (await jobReader.read()).find((job) => job.action === 'preview' && job.status === 'running' && !job.preparing && !job.origin);
+          result =
+            preview && previewAutoApprove(root, preview.id, payload.tool, payload.input)
               ? { behavior: 'allow' }
               : await permissions.request(payload, response);
-        else if (['next', 'wait'].includes(operation)) {
+        } else if (operation === 'notice') result = { noted: permissions.noteTerminal(payload.session, payload.message) };
+        else if (operation === 'stop') {
+          // `spequi stop` from the terminal: allowed even with an active request.
+          shuttingDown = true;
+          response.once('finish', () => void shutdown(false));
+          result = { stopped: true };
+        } else if (['next', 'wait'].includes(operation)) {
           const seconds = Number(payload.wait ?? (operation === 'wait' ? 300 : 0));
           if (!Number.isFinite(seconds) || seconds < 0 || seconds > 300) throw new Error('Wait must be between 0 and 300 seconds');
           const deadline = Date.now() + seconds * 1000;
@@ -187,7 +204,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
                 }
               }
               if (queue.status === 'blocked') throw Object.assign(new Error(queue.message), { code: 'QUEUE_BLOCKED' });
-              if (Date.now() >= deadline || closed || response.destroyed) {
+              if (Date.now() >= deadline || closed || shuttingDown || response.destroyed) {
                 result = operation === 'wait' ? { available: false, queue } : { job: null, queue };
                 break;
               }
@@ -212,6 +229,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             await delay(250);
           } while (true);
         } else if (operation === 'activity') {
+          permissions.clearForActivity(payload.session, payload.phase);
           if (permissions.owns(payload.session)) {
             const job = (await jobReader.read()).find(
               (item) => item.action === 'preview' && ['running', 'awaiting-input'].includes(item.status),
@@ -488,7 +506,9 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
             return null;
           }
         })();
-        return send(response, 201, JSON.stringify(await requestCommitMessage(root, payload, { readiness })), 'application/json');
+        const result = await requestCommitMessage(root, payload, { readiness });
+        if (result.job?.status === 'queued') result.attached = await agentAttached();
+        return send(response, 201, JSON.stringify(result), 'application/json');
       }
       if (url.pathname === '/api/plan-git')
         return send(response, 200, JSON.stringify(await publishPlan(root, payload)), 'application/json');
@@ -538,7 +558,22 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
       }
       if (url.pathname === '/api/drafts')
         return send(response, 200, JSON.stringify({ draft: await saveDraft(root, payload) }), 'application/json');
+      if (['/api/server/stop', '/api/server/restart'].includes(url.pathname)) {
+        if ((await jobReader.read()).some((job) => ['running', 'awaiting-input'].includes(job.status)))
+          return send(
+            response,
+            409,
+            JSON.stringify({ error: 'End the active request before stopping or restarting Spequi.' }),
+            'application/json',
+          );
+        const restart = url.pathname.endsWith('/restart');
+        shuttingDown = true;
+        response.once('finish', () => void shutdown(restart));
+        return send(response, 200, JSON.stringify(restart ? { restarting: true, bootedAt } : { stopped: true }), 'application/json');
+      }
       if (url.pathname === '/api/permissions/auto') return send(response, 200, JSON.stringify(permissions.autoAllow()), 'application/json');
+      const noticeDismiss = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})\/dismiss$/);
+      if (noticeDismiss) return send(response, 200, JSON.stringify(permissions.dismiss(noticeDismiss[1])), 'application/json');
       const permissionMatch = url.pathname.match(/^\/api\/permissions\/([a-f0-9-]{36})$/);
       if (permissionMatch)
         return send(response, 200, JSON.stringify(await permissions.decide(permissionMatch[1], payload.decision)), 'application/json');
@@ -564,6 +599,7 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
         await jobReader.read();
         broadcast('requests');
         broadcast('agent');
+        if (result.job?.status === 'queued') result.attached = await agentAttached();
         return send(response, 200, JSON.stringify(result), 'application/json');
       }
       if (['/api/lifecycle/actions', '/api/lifecycle/command'].includes(url.pathname)) {
@@ -592,7 +628,12 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           job ? 201 : 200,
           JSON.stringify({
             ...result,
-            ...(job ? { job: { id: job.id, action: job.action, change: job.change, status: job.status } } : {}),
+            ...(job
+              ? {
+                  job: { id: job.id, action: job.action, change: job.change, status: job.status, createdAt: job.createdAt },
+                  attached: await agentAttached(),
+                }
+              : {}),
           }),
           'application/json',
           { 'HX-Trigger': 'workspace-updated' },
@@ -631,10 +672,13 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           });
         }
         if (action === 'impact') {
-          await enqueue(root, { action: 'impact', reviewPreview: preview, reviewFile: payload.file });
+          const impact = await enqueue(root, { action: 'impact', reviewPreview: preview, reviewFile: payload.file });
+          const noAgent = await noAgentTrigger(impact);
           return send(response, 201, '', undefined, {
             'HX-Trigger': JSON.stringify({
-              'spequi-toast': { message: 'Impact analysis queued for your attached agent.' },
+              ...(noAgent['spequi-no-agent']
+                ? noAgent
+                : { 'spequi-toast': { message: 'Impact analysis queued for your attached agent.' } }),
               'workspace-updated': true,
             }),
           });
@@ -653,13 +697,16 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
                 status: update.status,
                 reviewPreview: update.reviewPreview,
                 feedbackId: update.feedbackId,
+                createdAt: update.createdAt,
               },
+              attached: await agentAttached(),
             }),
             'application/json',
           );
+        const noAgent = await noAgentTrigger(update);
         return send(response, 201, '', undefined, {
           'HX-Trigger': JSON.stringify({
-            'spequi-toast': { message: 'Spec update queued for your attached agent.' },
+            ...(noAgent['spequi-no-agent'] ? noAgent : { 'spequi-toast': { message: 'Spec update queued for your attached agent.' } }),
             'workspace-updated': true,
           }),
         });
@@ -677,12 +724,20 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
           return send(
             response,
             201,
-            JSON.stringify({ job: { id: job.id, action: job.action, change: job.change, status: job.status } }),
+            JSON.stringify({
+              job: { id: job.id, action: job.action, change: job.change, status: job.status, createdAt: job.createdAt },
+              attached: await agentAttached(),
+            }),
             'application/json',
           );
+        const noAgent = await noAgentTrigger(job);
         return send(response, 201, '', undefined, {
           'HX-Trigger': JSON.stringify({
-            'spequi-toast': { message: `${job.action === 'preview' ? 'Preview' : 'Workflow'} queued. Your agent will pick it up.` },
+            ...(noAgent['spequi-no-agent']
+              ? noAgent
+              : {
+                  'spequi-toast': { message: `${job.action === 'preview' ? 'Preview' : 'Workflow'} queued. Your agent will pick it up.` },
+                }),
             'workspace-updated': true,
           }),
         });
@@ -885,6 +940,27 @@ export async function startServer({ root = process.cwd(), port, quiet = false, r
     await new Promise((resolve) => server.close(resolve));
     if ((await readJSON(runtime(root, 'server.json')))?.token === agentToken) await fs.rm(runtime(root, 'server.json'), { force: true });
     await releaseServer();
+  };
+  // Restart starts a detached copy on the same port once this one has let go of it, so it outlives the CLI session.
+  const shutdown = async (restart) => {
+    shuttingDown = true;
+    const port = server.address()?.port;
+    await close();
+    if (restart && port) {
+      const args = [runtime(root, 'server.mjs'), '--port', String(port), '--no-open'];
+      // On Windows a detached Node child opens a visible console; a hidden `start /b` wrapper survives without one.
+      const child =
+        process.platform === 'win32'
+          ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'start', '', '/b', process.execPath, ...args], {
+              cwd: root,
+              stdio: 'ignore',
+              windowsHide: true,
+            })
+          : spawn(process.execPath, args, { cwd: root, detached: true, stdio: 'ignore', windowsHide: true });
+      child.on('error', () => {});
+      child.unref();
+    }
+    process.exit(0);
   };
   return { server, origin, close };
 }

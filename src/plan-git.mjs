@@ -220,7 +220,7 @@ export async function requestCommitMessage(root, { change, snapshot, requestKey,
     } catch {}
   }
   const job = await enqueue(root, { action: 'commit-message', change, planSnapshot: snapshot, requestKey });
-  return { job: { id: job.id, action: job.action, change, status: job.status } };
+  return { job: { id: job.id, action: job.action, change, status: job.status, createdAt: job.createdAt } };
 }
 
 export async function renderPlanGit(root, selected, disabled = false, icon = () => '', expanded = false, info) {

@@ -365,6 +365,22 @@ export async function stopPolling(root, agent, sessionId, pollId) {
   if (state?.agent === agent && (!sessionId || state.sessionId === sessionId) && state.pollId === pollId)
     await writeJSON(runtime(root, 'agent.json'), { ...state, pollingUntil: 0 });
 }
+// A request still running when the server stopped can never finish; queued ones keep their place.
+export async function reconcileInterruptedJobs(root) {
+  const queueLock = runtime(root, 'queue.lock');
+  const lock = await lockStatus(queueLock);
+  if (lock.exists && (!lock.owner?.pid || lock.stale)) await fs.rm(queueLock, { force: true });
+  for (const job of (await listJobs(root)).filter((item) => ['running', 'awaiting-input'].includes(item.status)))
+    await withLock(runtime(root, `job-${safeID(job.id)}.lock`), async () => {
+      const current = await getJob(root, job.id);
+      if (!['running', 'awaiting-input'].includes(current.status)) return;
+      const now = new Date().toISOString(),
+        message = 'Spequi stopped before this request finished.';
+      Object.assign(current, { status: 'failed', preparing: false, result: message, updatedAt: now });
+      current.logs = [...(current.logs || []), { at: now, message }].slice(-200);
+      await writeJob(root, current);
+    });
+}
 export async function queueStatus(root, jobs, state) {
   jobs ||= await listJobs(root);
   const lock = await lockStatus(runtime(root, 'queue.lock'));
@@ -382,6 +398,7 @@ export async function queueStatus(root, jobs, state) {
           id: active.id,
           change: active.change,
           status: active.status,
+          action: active.action,
           preparing: Boolean(active.preparing),
           origin: active.origin || null,
           ownerConnected: ownerIsConnected,

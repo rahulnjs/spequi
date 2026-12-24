@@ -649,7 +649,8 @@
           const persist = Boolean(
             result.url && workspace === document.getElementById('workspace') && result.job.change !== workspace?.dataset.change,
           );
-          document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message, persist } }));
+          if (result.job.status === 'queued' && result.attached === false) window.spequiNoAgentNotice?.({ start: result.job.createdAt });
+          else document.dispatchEvent(new window.CustomEvent('spequi-toast', { detail: { message, persist } }));
         } else if (form.hasAttribute('data-plan-publish')) {
           // The confirmation answers the push itself; without a pull request link it closes and the outcome is a toast.
           if (!finishPlanPublish(result)) {
